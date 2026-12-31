@@ -1,5 +1,5 @@
-const VERSION = "home-trainer-v64-2026-12-31", FIGURES = "home-trainer-figures-83b515cec7";
-const FILES = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
+const VERSION = "home-trainer-v65-2026-12-31", FIGURES = "home-trainer-figures-83b515cec7";
+const FILES = ["./", "index.html", "manifest.webmanifest", "app-icon-192.png", "app-icon-512.png", "app-icon-round.png", "app-icon-iphone.png", "app-icon-tab.png"];
 const BIG = ["body-man.js", "body-woman.js", "figures.js", "pics-man.js", "pics-woman.js", "tech-arms.js", "tech-balmob.js", "tech-core.js", "tech-figures.js", "tech-hips.js", "tech-legs.js", "tech-upper.js", "technique.js"];
 const fill = (name, list) => caches.open(name).then(c => Promise.all(list.map(f => c.match(f).then(hit => hit || fetch(new Request(f, { cache: "reload" })).then(r => { if (!r.ok) throw Error(f); return c.put(f, r); })))));
 self.addEventListener("install", e => { e.waitUntil(Promise.all([fill(VERSION, FILES), fill(FIGURES, BIG)]).then(() => self.skipWaiting())); });

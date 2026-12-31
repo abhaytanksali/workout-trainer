@@ -370,7 +370,7 @@ nav.tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
 .daymap .mbody{height:min(380px,46vh);min-height:290px}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .sides{display:flex;justify-content:center;gap:0;font-size:14px;color:var(--mute);margin-top:4px}.sides span{width:120px;text-align:center}
-.hero p.mlist{margin-top:10px;text-align:center}
+.hero p.mlist{margin-top:10px;text-align:center}.mlist b{font-weight:600;color:var(--ink)}.mlist span{display:block;margin-top:2px;font-size:15px;color:var(--mute)}
 .hero h2{font-size:28px}
 .hrow{display:flex;align-items:center;justify-content:space-between;gap:12px}.hrow h2{flex:1;min-width:0}.hrow .plain{flex:none;margin:-6px -12px -6px 0}
 .choices.tight{gap:8px;margin-top:10px}.tight .choice{min-height:68px;padding:10px 18px;border-radius:16px}.tight .choice b{font-size:18px}
@@ -415,6 +415,8 @@ details.fold>div>h3:first-child,details.fold .sec>h3:first-child{margin-top:0}
 .demo.on .gl3{opacity:1}
 .turn,.fig .vbtn{width:46px;height:46px;min-height:46px;padding:0;border:0;border-radius:50%;background:var(--bg);color:var(--act);align-items:center;justify-content:center;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.14)}
 .turn{position:absolute;left:10px;bottom:10px;z-index:1;display:none}.demo.on .turn{display:flex}
+.play{position:absolute;left:66px;bottom:10px;z-index:1;display:none;width:46px;height:46px;min-height:46px;padding:0;border:0;border-radius:50%;background:var(--bg);color:var(--act);align-items:center;justify-content:center;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.14)}.demo.on .play{display:flex}.play svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.fnote{position:absolute;left:10px;right:10px;bottom:10px;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;padding:10px 14px;border-radius:14px;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.35;text-align:left;box-shadow:0 1px 4px rgba(0,0,0,.14)}.fnote b{font-weight:500;flex:1 1 60%}.fnote small{order:3;flex:1 1 100%;color:var(--mute);font-size:13px;overflow-wrap:anywhere}.fnote button{min-height:44px;padding:0 14px;border:0;border-radius:12px;background:var(--soft);color:var(--act);font:inherit;font-weight:600;cursor:pointer}
 .turn svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 .fig .vbtn{font-size:0;gap:0}
 .demobig{background:#f3f6f5;border-radius:20px;padding:0;margin:10px 0;overflow:hidden}
@@ -2859,19 +2861,23 @@ const EX = [
 if (typeof module !== "undefined") module.exports = Core;</script>
 <script>const Demo = (() => {
   const FIRST = new Set(["step-up","step-up-drive","tke","bridge-chest-press","glute-bridge","glute-bridge-hamstring","fast-glute-bridge","elevated-glute-bridge","sl-glute-bridge","hip-thrust","prone-band-leg-curl","band-leg-curl","band-leg-curl-slow","band-hip-extension","band-hip-extension-slow","quadruped-kickback","band-fire-hydrant","sumo-squat","narrow-squat","clamshell","side-leg-lift","copenhagen-lift-knee","copenhagen-lift","band-adduction","band-adduction-slow","pillow-squeeze-squat","side-adductor-lift","calf-raise","sl-calf-raise","fast-calf-raise","seated-calf","tib-raise","db-floor-press","db-bench-press","band-chest-press","band-pulldown","straight-arm-pulldown","db-row","bent-row","band-row","band-pull-apart","face-pull","prone-w","prone-a","superman-both","reverse-fly","slow-row","band-row-1arm-stagger","band-row-standing","db-shoulder-press","slow-press","band-press","lateral-raise","front-raise","db-upright-row","external-rotation","band-lateral-raise","front-raise-neutral","front-raise-palms-up","internal-rotation","er-front","ir-front","er-9090","ir-9090","er-both-band","er-both-band-front","side-lying-er","side-lying-ir","ir-front-side-lying","er-front-db","er-9090-db","ir-9090-lying","db-shrug","band-curl-behind","cross-body-concentration-curl","reverse-curl","db-curl","hammer-curl","band-curl","slow-curl","band-pushdown","db-kickback","wrist-curl-neutral","wrist-curl-pronated","band-wrist-curl","behind-back-wrist-curl","wrist-curl","plank-leg-lift","bosu-crunch","side-plank-reach","curl-up","reverse-crunch","pallof-press","woodchop","lying-leg-raise","weighted-leg-raise","seated-leg-raise","jackknife","wall-knee-climb","band-knee-drive"]), WHO = { w: "woman", m: "man" }, asked = {}, got = {}, urls = {}, days = {};
-  let who = "w", still3d = false;
+  let who = "w", oops = "";
   const calm = !!(window.matchMedia && matchMedia("(prefers-reduced-motion:reduce)").matches);
   const pics = () => (window.FIGPICS || {})[who];
   const base = id => { const e = Core.BY_ID[id]; return e && e.own && e.demo ? e.demo : id; };    
+  const LEFT = { "body-woman.js": "MHBODY", "body-man.js": "MHBODY_M", "figures.js": "Fig3D", "technique.js": "Technique" };
+  addEventListener("error", e => { if (e && e.filename && /\.js/.test(e.filename)) oops = e.filename.split("/").pop() + ": " + e.message; });
+  const once = (file, again) => new Promise((ok, no) => {
+    const s = document.createElement("script"); s.src = file + (again ? "?again=" + Date.now() : ""); s.async = true;
+    s.onload = () => { if (LEFT[file] && !window[LEFT[file]]) { s.remove(); no(Error(oops || file + " was empty")); } else ok(); }; s.onerror = () => { s.remove(); no(Error("could not load " + file)); };
+    document.head.appendChild(s);
+  });
+  const forget = async file => { if (!window.caches) return; for (const k of await caches.keys()) if (/^home-trainer/.test(k)) await (await caches.open(k)).delete(file); };
   function load(file) {
-    return asked[file] || (asked[file] = new Promise((ok, no) => {
-      const s = document.createElement("script"); s.src = file; s.async = true;
-      s.onload = () => { got[file] = 1; ok(); }; s.onerror = () => { delete asked[file]; s.remove(); no(Error("could not load " + file)); };
-      document.head.appendChild(s);
-    }));
+    return asked[file] || (asked[file] = once(file).catch(e => navigator.onLine === false ? Promise.reject(e) : forget(file).catch(() => { }).then(() => once(file, true))).then(() => { got[file] = 1; }, e => { delete asked[file]; throw e; }));
   }
   const loadPics = () => pics() ? Promise.resolve() : load("pics-" + WHO[who] + ".js");
-  const load3d = async () => { await load("body-woman.js"); await Promise.all([who === "m" ? load("body-man.js") : 0, load("figures.js")]); };
+  const load3d = async () => { const m = who === "m"; await Promise.all([load("body-woman.js"), m ? load("body-man.js") : 0]); await load("figures.js"); await (m ? Body3DMH.male : Body3DMH).wait(); };
   const url = id => { const k = who + id, p = pics(); return urls[k] || (urls[k] = p && p[id] ? "data:image/webp;base64," + p[id] : ""); };
   const svg = id => `<span class="demo" data-pic="${id}" aria-hidden="true"></span>`;
   const body = (cols, label, mark) => `<canvas class="mbody" width="640" height="900" role="img" aria-label="${label}" data-cols='${JSON.stringify(cols)}' data-mark="${(mark || []).join(" ")}"></canvas>`;
@@ -2884,13 +2890,27 @@ if (typeof module !== "undefined") module.exports = Core;</script>
     if (!root) return;
     const k = who, els = [...root.querySelectorAll("[data-pic]")], live = els.find(e => !e.closest(".thumb,.lthumb"));
     loadPics().then(() => { if (k !== who) return; els.forEach(e => io && e.closest(".lthumb") ? io.observe(e) : fill(e)); root.querySelectorAll(".mbody").forEach(paint); }).catch(() => { });
-    if (live && !calm && !still3d) {
-      const id = base(live.dataset.pic);
-      load3d().then(() => { if (k !== who || !live.isConnected) return; if (!Fig3D.start(live, id, who === "m")) still3d = true; }).catch(() => { });
-    }
+    if (live) bring(live);
+  }
+  const say = (el, h) => { let n = el.querySelector(".fnote"); if (!h) { if (n) n.remove(); return null; } if (!n) { n = document.createElement("span"); n.className = "fnote"; n.setAttribute("role", "status"); el.appendChild(n); } n.innerHTML = h; return n; };
+  const clean = t => String(t && t.message || t || "unknown").replace(/[<>&]/g, " ").slice(0, 140);
+  function bring(el) {
+    const id = base(el.dataset.pic), k = who, need = ["body-woman.js"].concat(k === "m" ? "body-man.js" : [], "figures.js"); let over = false, timers = [];
+    const stop = () => { over = true; timers.forEach(clearTimeout); }, later = (t, f) => timers.push(setTimeout(() => { if (!over && el.isConnected && k === who) f(); }, t));
+    const trouble = why => {
+      if (!el.isConnected || k !== who) return stop(); stop(); console.warn("figure", id, why);
+      const n = say(el, `<b>${navigator.onLine === false && !need.every(f => got[f]) ? "The moving figure needs internet the first time." : "The moving figure didn't start."}</b><small>${clean(why)}</small><button type="button">Try again</button>`);
+      n.querySelector("button").onclick = e => { e.stopPropagation(); e.preventDefault(); say(el, ""); bring(el); };
+    };
+    later(500, () => say(el, "<b>Loading the moving figure</b>")); later(12000, () => say(el, `<b>Still loading the moving figure</b><small>${need.filter(f => !got[f]).join(", ") || "drawing"}</small>`));
+    later(40000, () => trouble("Waited 40 seconds for " + (need.filter(f => !got[f]).join(", ") || "the drawing")));
+    load3d().then(() => {
+      if (over || k !== who || !el.isConnected) return stop();
+      Fig3D.start(el, id, k === "m", { still: calm, busy: typeof tech !== "undefined" && !!tech, on: () => { stop(); say(el, ""); }, off: trouble });
+    }).catch(trouble);
   }
   const G = ["none", "chest", "abs", "obliques", "upper_back", "lats", "lower_back", "shoulders", "biceps", "triceps", "forearms", "glutes", "abductors", "hip_flexors", "quads", "hamstrings", "adductors", "calves"];
-  const SKIN = [198, 197, 194], CLOTH = { 1: [38, 104, 116], 2: [46, 48, 58] }, HOT = [226, 70, 42];
+  const SKIN = [198, 197, 194], CLOTH = { 1: [38, 104, 116], 2: [46, 48, 58] }, HOT = [226, 70, 42], WARM = [232, 158, 138];
   function day() {
     const k = who, p = pics(); if (days[k]) return days[k];
     const get = src => new Promise((ok, no) => { const im = new Image(); im.onload = () => { const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; const x = c.getContext("2d", { willReadFrequently: true }); if (!x) return no(); x.drawImage(im, 0, 0); ok(x.getImageData(0, 0, im.width, im.height)); }; im.onerror = no; im.src = src; });
@@ -2899,16 +2919,19 @@ if (typeof module !== "undefined") module.exports = Core;</script>
       return { w: a.width, h: a.height, d: a.data, g, c };
     }));
   }
-  const rgb = (v, css) => { if (v === "hot") return HOT; const n = /^var\((--[\w-]+)\)$/.exec(v), m = /^#(..)(..)(..)$/.exec(n ? css.getPropertyValue(n[1]).trim() : v); return m ? m.slice(1).map(x => parseInt(x, 16)) : HOT; };
+  const rgb = (v, css) => { if (v === "hot") return HOT; if (v === "warm") return WARM; const n = /^var\((--[\w-]+)\)$/.exec(v), m = /^#(..)(..)(..)$/.exec(n ? css.getPropertyValue(n[1]).trim() : v); return m ? m.slice(1).map(x => parseInt(x, 16)) : HOT; };
   function paint(cv) {
     const x = cv.getContext && cv.getContext("2d"); if (!x) return;
     day().then(D => {
       const cols = JSON.parse(cv.dataset.cols || "{}"), mark = new Set((cv.dataset.mark || "").split(" ")), css = getComputedStyle(cv), look = G.map(m => cols[m] ? rgb(cols[m], css) : null), ring = G.map(m => mark.has(m));
-      const im = x.createImageData(D.w, D.h), o = im.data; o.set(D.d);
+      const im = x.createImageData(D.w, D.h), o = im.data, W = D.w, N = [-W - 1, -W, -W + 1, -1, 1, W - 1, W, W + 1]; o.set(D.d);
       for (let i = 0; i < D.g.length; i++) {
-        const g = D.g[i], m = g && look[g]; if (!m) continue;
+        const g = D.g[i]; let m = look[g] || null, a = 1;
+        let mix = 0; for (const n of N) if (D.g[i + n] !== g) { mix = 1; break; }
+        if (mix) { let s = m ? 2 : 0, r = [0, 1, 2].map(k => m ? m[k] * 2 : 0); for (const n of N) { const c = look[D.g[i + n]]; if (c) { s++; for (let k = 0; k < 3; k++) r[k] += c[k]; } } if (!s || !D.d[i * 4 + 3]) continue; m = r.map(v => v / s); a = s / 10; }
+        if (!m) continue;
         const q = i * 4, cl = CLOTH[D.c[i]];
-        for (let k = 0; k < 3; k++) o[q + k] = Math.min(255, D.d[q + k] * (cl ? (cl[k] * 0.3 + m[k] * 0.7) / cl[k] * 0.86 : m[k] / SKIN[k]));
+        for (let k = 0; k < 3; k++) o[q + k] = D.d[q + k] * (1 - a) + a * Math.min(255, D.d[q + k] * (cl ? (cl[k] * 0.3 + m[k] * 0.7) / cl[k] * 0.86 : m[k] / SKIN[k]));
         if (ring[g] && (D.g[i - 3] !== g || D.g[i + 3] !== g || D.g[i - 3 * D.w] !== g || D.g[i + 3 * D.w] !== g)) { const t = css.color.match(/\d+/g) || [28, 42, 39]; for (let k = 0; k < 3; k++) o[q + k] = +t[k]; }
       }
       x.putImageData(im, 0, 0);
@@ -2923,7 +2946,7 @@ if (typeof module !== "undefined") module.exports = Core;</script>
   return {
     svg, mount, body, hit, load, load3d, picUrl: id => url(base(id)), base, get who() { return who; }, calm,
     setBody(k) { k = k === "m" ? "m" : "w"; if (k !== who) { who = k; run("clear"); } },
-    warm() { if (!calm && !still3d) loadPics().then(load3d).catch(() => { }); },
+    warm() { loadPics().then(load3d).catch(() => { }); },
     hold: () => run("hold"), beat: s => run("beat", s), free: () => run("free"),
     loadFirst: id => FIRST.has(id) || FIRST.has(((Core.BY_ID[id] || {}).demo) || ""), forget() { }, has: id => !!Core.BY_ID[id]
   };
@@ -3507,7 +3530,13 @@ function itemRow(it, bk, i) {
     <span class="ed"><button class="icon" data-swap="${bk}:${i}" aria-label="Swap ${esc(ex.n)} for another move">${ICON.swap}</button>${editPlan ? `<button class="icon" data-del="${bk}:${i}" aria-label="Take out ${esc(ex.n)}">${ICON.del}</button>` : ""}</span></li>`;
 }
 const hotCols = ms => Object.fromEntries([...ms].map(m => [m, "hot"]));
-function dayMap(ms) { return Demo.body(hotCols(ms), "Muscles in today's workout, front and back: " + esc([...ms].map(mName).join(", "))); }
+const DAYOF = { "Leg day": "legs", "Shoulder day": "shoulders", "Arms day": "arms", "Core day": "core" };
+function leads(p, title, ms) {
+  const n = {}, its = coreBlocks(p).flatMap(b => b.items), g = p.pick || DAYOF[title]; its.forEach(it => { BY[it.id].m.forEach((m, i) => { n[m] = (n[m] || 0) + (i ? 1 : 3); }); });
+  const by = l => l.sort((a, b) => n[b] - n[a]), all = [...ms], own = by(all.filter(m => g ? Core.PICKS[g].m.includes(m) : its.some(it => BY[it.id].m[0] === m)));
+  return own.length ? { own, help: by(all.filter(m => !own.includes(m))) } : { own: by(all), help: [] };
+}
+function dayMap(L) { return Demo.body(Object.assign(hotCols(L.own), Object.fromEntries(L.help.map(m => [m, "warm"]))), esc("Muscles in today's workout, front and back: " + L.own.map(mName).join(", ") + (L.help.length ? ". Also working: " + L.help.map(mName).join(", ") : ""))); }
 function bodyMap(st, planned) {
   const ms = Object.keys(MUSCLES);
   return `${Demo.body(Object.fromEntries(ms.map(m => [m, COL[lvl(st[m].r)]])), "Body map showing how recovered each muscle is", [...planned])}<div class="sides"><span>Front</span><span>Back</span></div><div class="vh">${ms.map(m => `<button type="button" data-m="${m}">${esc(mName(m))}</button>`).join("")}</div>`;
@@ -3598,13 +3627,13 @@ function coreBlocks(p) { const c = p.blocks.filter(b => !aside(b.key)); return c
 function planCard() {
   const p = S.plan, core = coreBlocks(p), extra = p.blocks.filter(b => !core.includes(b)), n = core.reduce((a, b) => a + b.items.length, 0);
   if (p.doneAt) return `<section class="hero"><h2>Done for today</h2><p class="n">Well done${S.settings.name ? ", " + esc(S.settings.name) : ""}. Rest well.</p><button class="ghost" id="newplan" style="width:100%;margin-top:16px">${p.quick ? "I feel better, give me a full workout" : "Do another workout"}</button></section>`;
-  const T = planTitle(p), ms = Core.planMuscles(Object.assign({}, p, { blocks: core }));
+  const T = planTitle(p), ms = Core.planMuscles(Object.assign({}, p, { blocks: core })), L = leads(p, T.title, ms), names2 = l => { const n = l.map(m => mName(m).toLowerCase()); return n.some(x => / and /.test(x)) ? n.join(", ") : joinAnd(n); };
   const li = b => (it, i) => itemRow(it, b.key, i), ol = '<ol class="items" style="border:0">';
   const rows = core.flatMap(b => b.items.map((it, i) => ({ g: it.pair ? "Set " + it.pair : it.of ? "Up to " + it.sets + " rounds" : "Add-on", h: li(b)(it, i) })));
   const names = [...new Set(rows.map(r => r.g))].sort((a, b) => (a === "Add-on") - (b === "Add-on")), plain = names.length === 1 && names[0] === "Add-on";
   const list = names.map(g => `<div class="wk">${plain ? "<h3>Workout</h3>" : `<h3>${g}</h3>`}${ol}${rows.filter(r => r.g === g).map(r => r.h).join("")}</ol></div>`).join("");
   const side = k => extra.filter(b => b.key === k).map(b => fold("blk-" + k, k === "warm" ? "Warm-up" : "Cool-down", `<p class="small" style="margin:0 0 4px">Suggested moves. Your own are fine too.</p>${ol}${b.items.map(li(b)).join("")}</ol>`)).join("");
-  return `<section class="hero"><div class="hrow"><h2>${esc(T.title)}</h2><button class="plain" id="td-pick" aria-label="Switch today's workout">Switch</button></div><p class="n">${pl(n, "exercise")}, about ${p.quick ? Math.max(1, Core.estMinutes({ blocks: core.map(b => ({ items: b.items.map(i => Object.assign({}, i, { sets: 1 })) })) })) + " minutes a round" : Core.estMinutes(p) + " minutes"}</p>${pickLine(p)}${T.rest.map(t => `<p>${esc(t)}</p>`).join("")}<div class="daymap">${dayMap(ms)}</div>${ms.size ? `<p class="mlist">${esc(cap1([...ms].map(mName).join(", ").toLowerCase()))}</p>` : ""}</section>
+  return `<section class="hero"><div class="hrow"><h2>${esc(T.title)}</h2><button class="plain" id="td-pick" aria-label="Switch today's workout">Switch</button></div><p class="n">${pl(n, "exercise")}, about ${p.quick ? Math.max(1, Core.estMinutes({ blocks: core.map(b => ({ items: b.items.map(i => Object.assign({}, i, { sets: 1 })) })) })) + " minutes a round" : Core.estMinutes(p) + " minutes"}</p>${pickLine(p)}${T.rest.map(t => `<p>${esc(t)}</p>`).join("")}<div class="daymap">${dayMap(L)}</div>${ms.size ? `<p class="mlist"><b>${esc(cap1(names2(L.own)))}</b>${L.help.length ? `<span>Also working: ${esc(names2(L.help))}</span>` : ""}</p>` : ""}</section>
     <section class="plan"><div class="rowhead"><h3>Your session</h3><button class="plain" id="pl-edit">${editPlan ? "Done" : "Change"}</button></div>
     ${editPlan ? '<p class="small" style="margin:0">Take a move out, or get a new workout.</p><button class="ghost" id="shuffle" style="width:100%;margin-top:10px">Give me a different workout</button>' : ""}
     ${side("warm")}${list}${side("cool")}</section>`;

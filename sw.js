@@ -1,4 +1,4 @@
-const VERSION = "home-trainer-v68-2026-12-31", FIGURES = "home-trainer-figures-83b515cec7";
+const VERSION = "home-trainer-v69-2026-12-31", FIGURES = "home-trainer-figures-46426dd594";
 const FILES = ["./", "index.html", "manifest.webmanifest", "app-icon-192.png", "app-icon-512.png", "app-icon-round.png", "app-icon-iphone.png", "app-icon-tab.png"];
 const BIG = ["body-man.js", "body-woman.js", "figures.js", "pics-man.js", "pics-woman.js", "tech-arms.js", "tech-balmob.js", "tech-core.js", "tech-figures.js", "tech-hips.js", "tech-legs.js", "tech-upper.js", "technique.js"];
 const fill = (name, list) => caches.open(name).then(c => Promise.all(list.map(f => c.match(f).then(hit => hit || fetch(new Request(f, { cache: "reload" })).then(r => { if (!r.ok) throw Error(f); return c.put(f, r); })))));
@@ -13,5 +13,7 @@ self.addEventListener("fetch", e => {
     e.respondWith(fetch(e.request).then(r => { if (r.ok) { const cp = r.clone(); caches.open(VERSION).then(c => c.put("index.html", cp)); } return r; }).catch(() => caches.match("index.html")));
     return;
   }
-  e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(hit => hit || fetch(e.request)));
+  const f = url.pathname.split("/").pop(), again = url.search.startsWith("?again");
+  const net = () => fetch(again ? new Request(f, { cache: "reload" }) : e.request).then(r => { if (r.ok && r.status === 200 && BIG.includes(f)) { const cp = r.clone(); e.waitUntil(caches.open(FIGURES).then(c => c.put(f, cp)).catch(() => { })); } return r; });
+  e.respondWith(again ? net() : caches.match(e.request, { ignoreSearch: true }).then(hit => hit || net()));
 });

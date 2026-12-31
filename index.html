@@ -370,6 +370,8 @@ nav.tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
 .sides{display:flex;justify-content:center;gap:0;font-size:14px;color:var(--mute);margin-top:4px}.sides span{width:120px;text-align:center}
 .hero p.mlist{margin-top:10px;text-align:center}
 .hero h2{font-size:28px}
+.hrow{display:flex;align-items:center;justify-content:space-between;gap:12px}.hrow h2{flex:1;min-width:0}.hrow .plain{flex:none;margin:-6px -12px -6px 0}
+.choices.tight{gap:8px;margin-top:10px}.tight .choice{min-height:68px;padding:10px 18px;border-radius:16px}.tight .choice b{font-size:18px}
 .hero p{margin:4px 0 0;color:var(--mute);font-size:16px}
 .hero p.n{color:var(--ink);font-size:18px}
 .rowhead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:18px 0 0}
@@ -2315,6 +2317,38 @@ const EX = [
     45: { warm: 3, balance: 1, power: 1, main: ["knee", "push", "pull", "hip"], hold: 1, core: 2, cool: 3 },
     60: { warm: 4, balance: 2, power: 1, main: ["knee", "push", "pull", "hip", "arms"], hold: 2, core: 2, cool: 3 }
   };
+  const PICKS = {
+    legs: { n: "Legs", title: "Leg day", m: FAM.legs, pairs: null },
+    back: { n: "Chest and back", title: "Chest and back day", m: ["chest", "lats", "upper_back"], pairs: [1, 2, 3].map(() => ({ a: ["chest"], b: ["lats", "upper_back"], cap: 3, no: ["er", "ir", "shrug"] })) },
+    shoulders: { n: "Shoulders", title: "Shoulder day", m: ["shoulders", "upper_back"], pairs: null },
+    arms: { n: "Arms", title: "Arms day", m: ["biceps", "triceps", "forearms"], pairs: [{ a: ["biceps"], b: ["triceps"], cap: 3 }, { a: ["triceps"], b: ["biceps"], cap: 3 }, { a: ["forearms"], b: ["triceps", "biceps"], cap: 3 }] },
+    core: { n: "Core", title: "Core day", m: ["abs", "obliques", "lower_back"], pairs: null }
+  };
+  function pickPairs(g, c, main, all, most) {
+    const G = PICKS[g].m, S = c.status, ready = d => DAYS[d].key.filter(m => S[m].r >= 0.8).length / DAYS[d].key.length, wait = d => { const l = Math.max(0, ...DAYS[d].key.map(m => S[m].last || 0)); return (l ? (c.now - l) / DAY : 14) * DAYS[d].w; };
+    const D = g === "legs" ? DAYS[["major", "minor"].sort((x, y) => ready(y) - ready(x) || wait(y) - wait(x))[0]] : g === "shoulders" ? DAYS.shoulder : g === "core" ? DAYS.core : null;
+    const pairs = D ? D.pairs.map(p => Object.assign({}, p, { b: p.b.filter(m => m !== "chest"), bs: p.bs && p.bs.filter(x => x !== "chest") })) : PICKS[g].pairs;
+    const base = pr => Object.assign(slotSpec("main"), { types: PAIR_T, cap: pr.cap || 3, nosp: pr.no });
+    const steps = [[0.8], [0.5], [0.8, 1], [0, 0], [0, 1], [0, 0, 1], [0, 1, 1]];  
+    const find = (pr, ml, sp, types, not) => {
+      for (const [minR, wide, rep] of steps) {
+        const w = G.filter(m => !not || !not.m.includes(m)), slot = Object.assign(base(pr), { minR, rep: !!rep, types: types && !wide ? types : PAIR_T, ml: wide ? (w.length ? w : G) : ml, sp: wide ? undefined : sp, cap: rep && wide ? 6 : pr.cap || 3 });
+        const ex = best(slot, c, all()); if (ex) return { ex, slot };
+      }
+      return null;
+    };
+    let n = 0;
+    for (const pr of pairs) {
+      if (n >= most) break;
+      const A = find(pr, pr.a, pr.as); if (!A) continue;
+      const ia = item(A.ex, A.slot, c); main.push(ia);
+      const B = find(pr, pr.b, pr.bs, pr.bt, A.ex); if (!B) { main.pop(); continue; }
+      const ib = item(B.ex, B.slot, c); n++; main.push(ib);
+      ia.sets = ib.sets = Math.min(ia.sets, ib.sets); ia.pair = ib.pair = n; ia.pos = 0; ib.pos = 1;
+      for (const [it, x] of [[ia, A.slot], [ib, B.slot]]) { it.slot.ml = x.ml; it.slot.cap = x.cap; if (x.sp) it.slot.sp = x.sp; }
+    }
+    return n;
+  }
   const PAIR_T = ["reps", "eccentric", "isometric", "explosive", "plyometric"];
   const PAIRS = [
     { a: ["quads"], b: ["hamstrings", "glutes"], big: 1 },
@@ -2429,7 +2463,7 @@ const EX = [
       lastDone: lastDone(o.log || []),
       feel: feelStats(o.log || []),
       lastIds: lastIdsByMuscle(o.log || [], now),
-      rand: rng(o.seed || now)
+      rand: rng(o.seed || now), skip: o.skip || []
     };
   }
   const waits = (ex, st) => !!ex.after || ex.l > st.level;
@@ -2478,7 +2512,7 @@ const EX = [
     return EX.filter(ex =>
       slot.types.includes(ex.t) && allowed(ex, c) &&
       !items.some(p => p.id === ex.id || [].concat(ex.tw || []).includes(p.id) || [].concat(BY_ID[p.id].tw || []).includes(ex.id)) && !(exclude || []).includes(ex.id) &&
-      (ex.t === "mobility" || !ex.m.some(m => (c.lastIds[m] || []).includes(ex.id))) &&
+      !c.skip.includes(ex.id) && (ex.t === "mobility" || slot.rep || !ex.m.some(m => (c.lastIds[m] || []).includes(ex.id))) &&
       (!slot.sp || slot.sp.includes(SUB[ex.id] || ex.sp || (ex.m[0] === "chest" ? "chest" : ""))) && !(slot.nosp && slot.nosp.includes(SUB[ex.id])) &&
       (!famList || famList.includes(ex.m[0])) &&
       (!slot.tag || (ex.tg || []).includes(slot.tag)) &&
@@ -2550,10 +2584,10 @@ const EX = [
     const week = (o.log || []).filter(x => c.now - x.start < 6.5 * DAY && c.now - x.start >= 0).length;
     const readyMajors = MAJOR.filter(m => S[m].r >= 0.8).length;
     const cap = st.days === 0 ? Infinity : (st.days || 4);
-    const light = !st.supersets && (majorR < 0.5 || readyMajors < 3 || week >= cap);
+    const pick = PICKS[o.pick] ? o.pick : null, light = !pick && !st.supersets && (majorR < 0.5 || readyMajors < 3 || week >= cap);
     const notes = [];
-    if (week >= cap && majorR >= 0.5) notes.push(week + " workouts in the last 7 days, which meets the weekly goal. A rest day is fine, or do this light session.");
-    if (st.energyFocus && !st.supersets) {
+    if (!pick && week >= cap && majorR >= 0.5) notes.push(week + " workouts in the last 7 days, which meets the weekly goal. A rest day is fine, or do this light session.");
+    if (!pick && st.energyFocus && !st.supersets) {
       if (c.checkin.energy === "low") { tpl.main = tpl.main.map(f => ["knee", "hip", "legs", "legs1"].includes(f) ? "arms" : f); notes.push("Feeling weak today, so an arms day with fewer rounds."); }
       else { tpl.main = tpl.main.length >= 5 ? ["knee", "push", "pull", "hip", "legs"] : tpl.main.length === 4 ? ["knee", "upper", "hip", "legs"] : tpl.main.map(f => f === "upper" ? f : "legs1"); notes.push(st.focus === "lower" ? "Legs first today, they are your main goal." : "Legs first today."); }
     }
@@ -2566,7 +2600,7 @@ const EX = [
     const picked = { warm: [], balance: [], power: [], main: [], hold: [], core: [], cool: [] };
     const all = () => [].concat(...Object.values(picked));
     const add = (key, slot) => { const ex = best(slot, c, all()); if (ex) picked[key].push(item(ex, slot, c)); return ex; };
-    const SS = st.supersets && !light;
+    const SS = pick || st.supersets && !light;
     if (SS) {
       tpl.balance = Math.min(tpl.balance, 1); tpl.power = 0; tpl.hold = 0; tpl.core = 0; tpl.main = [];
       const en = c.checkin.energy, legs = m => FAM.legs.includes(m);
@@ -2591,13 +2625,14 @@ const EX = [
           const ms = own.flatMap(pr => pr.a.concat(pr.b)); order = own.concat(order.filter(pr => !pr.a.concat(pr.b).some(m => ms.includes(m))));
         }
       }
-      let n = 0;
+      let n = 0; const most = pick ? o.pairs || 3 : 3, own = pick ? pickPairs(pick, c, picked.main, all, most) : 0;
+      if (pick) { n = own; order = PAIRS.filter(pr => !pr.a.concat(pr.b).some(m => PICKS[pick].m.includes(m))).sort((x, y) => pscore(y) - pscore(x)); if (pick === "arms") order.sort((x, y) => y.a.includes("chest") - x.a.includes("chest")); order = order.concat(order.map(pr => Object.assign({}, pr, { minR: 0.5 }))); }
       for (const pr of order) {
-        if (n >= 3) break;
-        const sa = Object.assign(slotSpec("main"), { types: PAIR_T, ml: pr.a, cap: pr.cap, sp: pr.as, nosp: pr.no }), sb = Object.assign(slotSpec("main"), { types: pr.bt || PAIR_T, ml: pr.b, cap: pr.cap, sp: pr.bs, nosp: pr.no });
+        if (n >= most) break;
+        const sa = Object.assign(slotSpec("main"), pr.minR && { minR: pr.minR }, { types: PAIR_T, ml: pr.a, cap: pr.cap, sp: pr.as, nosp: pr.no }), sb = Object.assign(slotSpec("main"), pr.minR && { minR: pr.minR }, { types: pr.bt || PAIR_T, ml: pr.b, cap: pr.cap, sp: pr.bs, nosp: pr.no });
         const A = best(sa, c, all()); if (!A) continue;
         const ia = item(A, sa, c); picked.main.push(ia);
-        const sf = Object.assign(slotSpec("main"), { types: pr.bt || PAIR_T, cap: pr.cap, nosp: pr.no, ml: (pr.flex || Object.keys(BASE_H)).filter(m => pr.flex || (!A.m.includes(m) && !pr.a.includes(m))) });
+        const sf = Object.assign(slotSpec("main"), pr.minR && { minR: pr.minR }, { types: pr.bt || PAIR_T, cap: pr.cap, nosp: pr.no, ml: (pr.flex || Object.keys(BASE_H)).filter(m => pr.flex || (!A.m.includes(m) && !pr.a.includes(m))) });
         const tries = pr.bs ? [sb] : c.rand() < 0.2 ? [sf, sb] : [sb, sf];
         let B = null, used = sb; for (const s of tries) { B = best(s, c, all()); if (B) { used = s; break; } }
         if (!B) { picked.main.pop(); continue; }
@@ -2615,7 +2650,7 @@ const EX = [
           if (h.m.some(m => (c.lastIds[m] || []).includes(h.id)) || !h.m.every(m => S[m].r >= 0.8)) continue;
           for (let k = 0; k < picked.main.length; k++) {
             const it = picked.main[k], ex = BY_ID[it.id];
-            if (!h.m.includes(ex.m[0])) continue;
+            if (!h.m.includes(ex.m[0]) || c.skip.includes(h.id) || (pick && !PICKS[pick].m.includes(h.m[0]))) continue;
             const sc = score(h, Object.assign(slotSpec("main"), { types: PAIR_T }, it.slot), c, all()) + (legDay && DAYS[legDay].key.includes(h.m[0]) ? 1 : 0);
             if (!bestH || sc > bestH.sc) bestH = { h, k, sc };
           }
@@ -2625,7 +2660,11 @@ const EX = [
           ni.sets = old.sets; ni.pair = old.pair; ni.pos = old.pos; picked.main[bestH.k] = ni;
         }
       }
-      if (n < 2) {
+      if (pick) {
+        if (!own || n < Math.min(2, most)) return Object.assign(plan(Object.assign({}, o, { pick: null })), { nofit: pick });
+        tpl.more = n > own && own < 2; if (n > own) notes.push("Only a few of these moves fit today, so other muscles fill in.");
+        if (!st.supersets) for (const it of picked.main) { delete it.pair; delete it.pos; }
+      } else if (n < 2) {
         picked.main = []; tpl.balance = 2; tpl.cool += 1;
         notes.push("Most muscles are still recovering. Today is a light day: balance, mobility and stretches. A 20 minute walk is a great extra.");
       } else notes.push(en === "low" && !legDay ? "Feeling weak today, so smaller muscles and fewer rounds." : legDay ? (en === "low" ? "Feeling weak today, so fewer rounds. " : "") + DAYS[legDay].note.replace(legDay === "arms" && !chestArms ? ", with some chest" : legDay === "shoulder" && chestArms ? ", sometimes chest" : "@@", "") : "Legs need more rest today, so other muscles lead.");
@@ -2646,10 +2685,10 @@ const EX = [
     while (picked.warm.length < tpl.warm && add("warm", slotSpec("warm")));
     while (picked.cool.length < tpl.cool && add("cool", slotSpec("cool")));
     if (!SS) picked.main.sort((a, b) => (FAM.legs.includes(BY_ID[b.id].m[0]) ? 1 : 0) - (FAM.legs.includes(BY_ID[a.id].m[0]) ? 1 : 0));
-    return {
+    return Object.assign(pick ? Object.assign({ pick }, tpl.more ? { more: 1 } : {}) : {}, {
       date: o.dateKey, made: c.now, light, notes, checkin: c.checkin, minutes: st.minutes,
-      blocks: BLOCKS.map(([key, title]) => ({ key, title: SS && key === "main" ? "3 supersets" : title, items: picked[key] })).filter(b => b.items.length)
-    };
+      blocks: BLOCKS.map(([key, title]) => ({ key, title: SS && st.supersets && key === "main" ? "3 supersets" : title, items: picked[key] })).filter(b => b.items.length)
+    });
   }
   function swap(p, blockKey, idx, o) {
     const c = makeCtx(o), b = p.blocks.find(x => x.key === blockKey); if (!b) return false;
@@ -2658,6 +2697,7 @@ const EX = [
     const rejected = (cur.rejected || []).concat(cur.id);
     let ex = best(slot, c, others, rejected);
     if (!ex) { ex = best(Object.assign({}, slot, { minR: Math.max(0, slot.minR - 0.2) }), c, others, rejected); }
+    if (!ex && p.pick) ex = best(Object.assign({}, slot, { minR: 0 }), c, others, rejected);
     if (!ex) return false;
     const ni = item(ex, slot, c); ni.rejected = rejected.slice(-12);
     if (cur.pair) { Object.assign(ni, { pair: cur.pair, pos: cur.pos, sets: cur.sets }); ni.slot.ml = cur.slot.ml; }
@@ -2772,7 +2812,7 @@ const EX = [
     }
     return { log, prog };
   }
-  return { feelStats, BY_ID, FAM, REST, TYPE_W, BASE_H, status, plan, swap, addToPlan, progress, loadFor, loadIdx, loadText, past, lastLoad, targetFor, offReason, waits, isIn, LOADS, planMuscles, estMinutes, sampleLog, DAY, HR, SUB };
+  return { feelStats, BY_ID, FAM, REST, TYPE_W, BASE_H, status, plan, swap, addToPlan, progress, loadFor, loadIdx, loadText, past, lastLoad, targetFor, offReason, waits, isIn, LOADS, planMuscles, estMinutes, PICKS, sampleLog, DAY, HR, SUB };
 })();
 if (typeof module !== "undefined") module.exports = Core;</script>
 <script>const Demo = (() => {
@@ -2975,11 +3015,8 @@ function doseText(it) {
   return (it.sets > 1 ? it.sets + " × " : "") + it.target + u + side + (L ? (last ? ", last time " + Core.loadText(L.kind, last.ld) : ", you pick the " + LWORD[L.kind]) : "");
 }
 const settingsFor = () => Object.assign({}, S.settings, { minutes: S.settings.energyFocus ? (S.checkin.energy === "high" ? 60 : 45) : S.checkin.minutes || S.settings.minutes });
-const planArgs = () => ({ settings: settingsFor(), log: S.log, prog: S.prog, flags: S.flags, checkin: S.checkin, now: Date.now(), dateKey: dk(), seed: Date.now() });
+const planArgs = () => ({ settings: settingsFor(), log: S.log, prog: S.prog, flags: S.flags, checkin: S.checkin, now: Date.now(), dateKey: dk(), seed: Date.now(), pick: pickOf() });
 function status() { return Core.status(S.log, Date.now(), S.settings.pace === "slower" ? 1.3 : 1); }
-function ensurePlan(force) {
-  if (force || !S.plan || S.plan.date !== dk()) { S.plan = Core.plan(planArgs()); save(); }
-}
 let toastT = null;
 function toast(t) { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 2200); }
 function closeShade() { techClose(); const sh = $("#shade"); sh.hidden = true; sh.innerHTML = ""; delete sh.dataset.sheet; }
@@ -3478,6 +3515,43 @@ function openSwapLive() {
   for (const b of S.plan ? S.plan.blocks : []) { const i = b.items.findIndex(x => x.id === it.id); if (i >= 0) return openSwap(b.key, i, true); }
   nextOrEnd();
 }
+const pickOf = () => S.pick && S.pick.d === dk() && Object.hasOwn(Core.PICKS, S.pick.g) ? S.pick.g : null;
+function noFit(p) { if (p.nofit) { S.pick = null; toast("Too few " + Core.PICKS[p.nofit].n.toLowerCase() + " moves fit today, so this is the app's choice"); } return p; }
+function ensurePlan(force) {
+  if (force || !S.plan || S.plan.date !== dk()) { if (S.pick) { if (pickOf()) delete S.pick.was; else S.pick = null; } S.plan = noFit(Core.plan(planArgs())); save(); }
+}
+const tiredOf = (ms, st) => ms.filter(m => st[m].r < 0.8);
+function choosePick(g) {
+  const c = S.current, done = c ? c.items.filter(x => x.done.length) : [], was = S.pick && S.pick.was || (pickOf() ? null : S.plan);
+  closeShade(); if (g === pickOf()) return;
+  if (c && !done.length) S.current = null;
+  if (!done.length) {
+    if (!g && was) { S.pick = null; S.plan = was; }
+    else { S.pick = g ? { d: dk(), g } : null; S.plan = noFit(Core.plan(planArgs())); if (S.pick) S.pick.was = was; }
+  } else {  
+    const main = done.filter(x => !aside(x.bk)), top = Math.max(0, ...main.map(x => x.pair || 0));
+    S.pick = g ? { d: dk(), g } : null;
+    const p = Core.plan(Object.assign(planArgs(), { log: S.log.concat(buildSession(c, Date.now())), skip: done.map(x => x.id), pairs: Math.max(1, 3 - Math.floor(main.length / 2)) }));
+    p.blocks = p.blocks.filter(b => b.key !== "warm"); p.blocks.forEach(b => b.items.forEach(it => { if (it.pair) it.pair += top; }));
+    S.plan = noFit(p); const n = sessItems(S.plan);
+    done.forEach(x => { x.sets = x.done.length; });
+    Object.assign(c, { items: done.concat(n.items), cool: n.cool, idx: done.length, set: 0, phase: "ready", goto: null, tip: "" });
+    if (S.pick || !g) toast("What you've done is kept");
+  }
+  save(); render(); window.scrollTo(0, 0);
+}
+function openPick() {
+  const st = Core.status(S.current ? S.log.concat(buildSession(S.current, Date.now())) : S.log, Date.now(), S.settings.pace === "slower" ? 1.3 : 1), now = pickOf();
+  const rest = ms => { const t = tiredOf(ms, st); return !t.length ? "Rested" : t.length === ms.length || t.length > 3 ? "Still resting" : cap1(joinAnd(t.map(m => mName(m).toLowerCase()))) + " still resting"; };
+  const row = (g, a, b) => `<button class="choice sel" data-pickday="${g}" aria-pressed="${(now || "") === g}"><span><b>${a}</b><span>${esc(b)}</span></span></button>`;
+  const sh = sheet("Today's muscles", `<div class="choices tight">${row("", "App's choice", "What has had the most rest")}${Object.entries(Core.PICKS).map(([g, x]) => row(g, x.n, rest(x.m))).join("")}</div><p class="small">For today only.</p>`);
+  sh.querySelectorAll("[data-pickday]").forEach(b => b.onclick = () => choosePick(b.dataset.pickday || null));
+}
+function pickLine(p) {
+  if (!p.pick) return "";
+  const own = Core.PICKS[p.pick].m, ms = [...Core.planMuscles({ blocks: coreBlocks(p) })].filter(m => own.includes(m)), t = tiredOf(ms, status()).map(m => mName(m).toLowerCase());
+  return `<p>${t.length ? esc(`Your choice for today. ${cap1(joinAnd(t.length > 3 ? t.slice(0, 2).concat(t.length - 2 + " more muscles") : t))} ${t.length === 1 && !/s$/.test(t[0]) ? "isn't" : "aren't"} fully rested yet, so go by how you feel.`) : "Your choice for today."}</p>`;
+}
 function planTitle(p) {
   let title = "Today's workout"; const rest = [];
   for (const t of p.notes) {
@@ -3485,6 +3559,7 @@ function planTitle(p) {
     if (m) { title = /^Legs/.test(m[2]) ? "Leg day" : m[2]; if (m[1].trim()) rest.push(m[1].trim()); }
     else rest.push(t);
   }
+  if (p.pick) title = p.more ? Core.PICKS[p.pick].n + " and more" : Core.PICKS[p.pick].title;
   return { title, rest };
 }
 const aside = k => k === "warm" || k === "cool";
@@ -3498,7 +3573,7 @@ function planCard() {
   const names = [...new Set(rows.map(r => r.g))].sort((a, b) => (a === "Add-on") - (b === "Add-on")), plain = names.length === 1 && names[0] === "Add-on";
   const list = names.map(g => `<div class="wk">${plain ? "<h3>Workout</h3>" : `<h3>${g}</h3>`}${ol}${rows.filter(r => r.g === g).map(r => r.h).join("")}</ol></div>`).join("");
   const side = k => extra.filter(b => b.key === k).map(b => fold("blk-" + k, k === "warm" ? "Warm-up" : "Cool-down", `<p class="small" style="margin:0 0 4px">Suggested moves. Your own are fine too.</p>${ol}${b.items.map(li(b)).join("")}</ol>`)).join("");
-  return `<section class="hero"><h2>${esc(T.title)}</h2><p class="n">${pl(n, "exercise")}, about ${Core.estMinutes(p)} minutes</p>${T.rest.map(t => `<p>${esc(t)}</p>`).join("")}<div class="daymap">${dayMap(ms)}</div>${ms.size ? `<p class="mlist">${esc(cap1([...ms].map(mName).join(", ").toLowerCase()))}</p>` : ""}</section>
+  return `<section class="hero"><div class="hrow"><h2>${esc(T.title)}</h2><button class="plain" id="td-pick" aria-label="Switch today's muscles">Switch</button></div><p class="n">${pl(n, "exercise")}, about ${Core.estMinutes(p)} minutes</p>${pickLine(p)}${T.rest.map(t => `<p>${esc(t)}</p>`).join("")}<div class="daymap">${dayMap(ms)}</div>${ms.size ? `<p class="mlist">${esc(cap1([...ms].map(mName).join(", ").toLowerCase()))}</p>` : ""}</section>
     <section class="plan"><div class="rowhead"><h3>Your session</h3><button class="plain" id="pl-edit">${editPlan ? "Done" : "Change"}</button></div>
     ${editPlan ? '<p class="small" style="margin:0">Take a move out, or get a new workout.</p><button class="ghost" id="shuffle" style="width:100%;margin-top:10px">Give me a different workout</button>' : ""}
     ${side("warm")}${list}${side("cool")}</section>`;
@@ -3707,12 +3782,16 @@ function renderSession(announce) {
   }
   save();
 }
+function sessItems(p) {
+  const items = [], cool = [], core = coreBlocks(p);
+  for (const b of p.blocks) for (const it of b.items) (b.key === "cool" && !core.includes(b) ? cool : items).push(Object.assign({ id: it.id, block: b.title, bk: core.includes(b) ? "" : b.key, target: it.target, unit: it.unit, side: it.side, sets: it.sets, rest: it.rest, done: [] }, it.pair ? { pair: it.pair, pos: it.pos } : {}));
+  items.sort((a, b) => aside(b.bk) - aside(a.bk) || !!b.pair - !!a.pair);  
+  return { items, cool };
+}
 function startSession() {
   ensurePlan();
   if (!S.current) {
-    const items = [], cool = [], core = coreBlocks(S.plan);
-    for (const b of S.plan.blocks) for (const it of b.items) (b.key === "cool" && !core.includes(b) ? cool : items).push(Object.assign({ id: it.id, block: b.title, bk: core.includes(b) ? "" : b.key, target: it.target, unit: it.unit, side: it.side, sets: it.sets, rest: it.rest, done: [] }, it.pair ? { pair: it.pair, pos: it.pos } : {}));
-    items.sort((a, b) => aside(b.bk) - aside(a.bk) || !!b.pair - !!a.pair);  
+    const { items, cool } = sessItems(S.plan);
     if (!items.length) { toast("Today's workout is empty"); return; }
     S.current = { start: Date.now(), idx: 0, set: 0, phase: items[0].bk === "warm" ? "offer" : "ready", items, cool };
   } else if (!["summary", "offer"].includes(S.current.phase)) S.current.phase = "ready";
@@ -3810,13 +3889,14 @@ document.addEventListener("click", e => {
     case "cx-new": return openForm();
     case "gear": view = "setup"; render(); return window.scrollTo(0, 0);
     case "td-feel": return openCheckin();
+    case "td-pick": return openPick();
     case "td-map": return void sheet("Which muscles are rested", mapHtml());
     case "ck-ok": return closeShade();
     case "pl-edit": editPlan = !editPlan; return render();
     case "lib-f": case "lib-f2": libOpen = !libOpen; renderLibrary(); return window.scrollTo(0, 0);
     case "start": return startSession();
     case "shuffle": ensurePlan(true); return render();
-    case "newplan": S.plan = null; ensurePlan(true); return render();
+    case "newplan": S.plan = null; S.pick = null; ensurePlan(true); return render();
     case "first-load": { const x = $("#first-text").value.trim(); return x ? restore(x) : toast("Paste the message first"); }
     case "st-test": say("Hello" + (S.settings.name ? " " + S.settings.name : "") + ". Stand tall, and push the floor away.", true); return;
     case "bk-copy": { const txt = backupText(); try { navigator.clipboard.writeText(txt).then(() => toast("Backup copied"), () => showBackup(txt)); } catch (er) { showBackup(txt); } return; }
@@ -3910,7 +3990,7 @@ function readSettings(txt) {
 function applySettings(c, word) {
   Object.assign(S.settings, c.settings, { setupDone: true });
   c.never.forEach(i => { S.flags[i] = Object.assign({}, S.flags[i], { hide: true }); });
-  if (!S.current) S.plan = null; su = null;
+  if (!S.current) S.plan = null; S.pick = null; su = null;
   save(); fitHome(); render(); if (word) toast(word);
 }
 const kgOf = x => parseFloat(String(x).replace(/^\D+/, "")), bySize = k => (a, b) => (kgOf(a) - kgOf(b)) || SIZES[k].indexOf(a) - SIZES[k].indexOf(b);
@@ -3976,7 +4056,7 @@ function setupDone() {
   ["name", "body", "level", "equip", "kneeCare", "pace", "impact"].forEach(k => { S.settings[k] = d[k]; });
   if (w) S.settings.weights = w; else delete S.settings.weights;
   S.settings.name = S.settings.name.trim().slice(0, 40); S.settings.setupDone = true; su = null;
-  if (!S.current && !(S.plan && S.plan.doneAt)) S.plan = null;
+  if (!S.current && !(S.plan && S.plan.doneAt)) { S.plan = null; S.pick = null; }
   save(); fitHome(); view = "today"; render(); scrollTo(0, 0); if (again) toast("Saved");
 }
 const setupAgainHtml = () => { const old = keptAside(); return `<p class="small muted" style="margin:0">Go through the questions again. Your workouts and notes stay.</p><button class="ghost" data-su="again" style="width:100%;margin-top:10px">Answer the questions again</button>

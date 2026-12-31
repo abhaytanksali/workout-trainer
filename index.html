@@ -513,16 +513,31 @@ input[type=range]{accent-color:var(--act)!important}
 @media (max-height:680px){.fig{max-height:210px}.big{font-size:76px}.big.txt{line-height:76px;font-size:38px}.sname{font-size:22px}}
 .wk{border-top:1px solid var(--line);padding:16px 0 10px}
 .wk h3{font-weight:500;font-size:18px;margin:0 0 6px}
+.setup{padding:6px 0 20px}
+.setup .ask{margin-top:18px}
+.setup .choices+.ask{margin-top:28px}
+.setup input[type=text]{width:100%}
+.choice.sel[aria-pressed=true]{background:var(--soft);box-shadow:inset 0 0 0 2px var(--act)}
+.setup [hidden]{display:none}
+.lds.sz button{min-height:52px;font-size:18px}
+.lds.sz:not(.w2){grid-template-columns:repeat(5,minmax(0,1fr))}
+.lds.sz button[aria-pressed=true]{background:var(--act);color:var(--act-ink)}
+.szs{padding:0 0 14px}
 </style>
 <script>const BASE = {
   name: "", body: "w", level: 1, minutes: 45, impact: 0, pace: "normal", focus: "balanced", days: 0,
   kneeCare: false, energyFocus: true, supersets: true, legSplit: true, allowImpact: [],
-  equip: ["chair", "wall", "mat", "step", "towel", "counter", "dumbbell", "band"]
+  equip: ["chair", "wall", "mat", "step", "towel", "counter"]
 };
 const BASE_WEIGHTS = {
   db: [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20].map(k => k + " kg"),
   band: ["light", "medium", "heavy"], loop: ["light", "medium", "heavy"],
   kb: [4, 6, 8, 10, 12, 16, 20, 24].map(k => k + " kg")
+};
+const SIZES = {
+  db: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 15, 16, 18, 20, 22, 24, 25, 30].map(k => k + " kg"),
+  band: ["light", "medium", "heavy", "extra heavy"], loop: ["light", "medium", "heavy", "extra heavy"],
+  kb: [4, 6, 8, 10, 12, 14, 16, 20, 24].map(k => k + " kg")
 };</script>
 <script>const MUSCLES = {
   chest: { n: "Chest", f: "push" },
@@ -2851,7 +2866,6 @@ const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&a
 const BY = Core.BY_ID, DAY = Core.DAY;
 const KEY = "homeTrainer.v1";
 const DEF = Object.assign({}, BASE, { profileV: 11, voice: true, voiceName: "", rate: 0.95, count: true, setupDone: false });
-const ONBOARDING = false;
 const fresh = () => ({ settings: Object.assign({}, DEF, { equip: DEF.equip.slice() }), log: [], prog: {}, flags: {}, notes: {}, custom: [], plan: null, checkin: { energy: "ok", sore: [], minutes: null }, current: null });
 let S = fresh(), HAD = false;
 try { const t = localStorage.getItem(KEY); if (t) { S = Object.assign(fresh(), JSON.parse(t)); HAD = true; } } catch (e) { }
@@ -2989,17 +3003,6 @@ function restSummary(st) {
   const tired = ms.filter(m => st[m].r < 0.5).map(mName);
   const gap = ms.filter(m => st[m].r >= 0.8).sort((a, b) => (st[a].last || 0) - (st[b].last || 0)).slice(0, 3).map(mName);
   return (gap.length ? "Longest gap: " + gap.join(", ") + ". " : "") + (tired.length ? "Still recovering: " + tired.join(", ") + "." : "Nothing is badly tired.");
-}
-function setupCard() {
-  return `<section class="panel"><h2>First, set it up for you</h2>
-    <p class="small muted">Two quick choices. Everything else is in Setup.</p>
-    <h3>Your name</h3><input type="text" id="su-name" placeholder="Your first name" value="${esc(S.settings.name)}" autocomplete="off">
-    <h3>Figure in the pictures</h3>${segHtml("body", [["w", "Woman"], ["m", "Man"]], S.settings.body)}
-    <h3>Experience</h3>${segHtml("level", [[1, "New"], [2, "Some"], [3, "Strong"]], S.settings.level)}
-    <h3>What is at home?</h3><div class="grid2">${Object.keys(EQUIP).map(q => `<label class="ck"><input type="checkbox" data-eq="${q}" ${S.settings.equip.includes(q) ? "checked" : ""}> ${esc(EQUIP[q])}</label>`).join("")}</div>
-    <h3>Jumping and hopping</h3>${segHtml("impact", [[0, "None"], [1, "Small"], [2, "Full"]], S.settings.impact)}
-    <button class="btn" id="su-save">Save and plan</button>
-    <button class="ghost" id="su-sample" style="width:100%;margin-top:10px">Try it with example history</button></section>`;
 }
 function segHtml(key, opts, cur, scope) {
   return `<div class="seg" data-seg="${key}" data-scope="${scope || "settings"}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${String(cur) === String(v)}">${esc(l)}</button>`).join("")}</div>`;
@@ -3153,7 +3156,8 @@ function renderSetup() {
     <label class="ck"><input type="checkbox" id="st-knee" ${s.kneeCare ? "checked" : ""}> Go easy on the knees: knee moves without added weight, jumps or fast power</label>
     <h3>Recovery pace</h3>${segHtml("pace", [["normal", "Normal"], ["slower", "Slower, over 50"]], s.pace)}
     <h3>Focus</h3>${segHtml("focus", [["balanced", "Balanced"], ["lower", "Legs and balance"], ["posture", "Posture"]], s.focus)}</div></details>
-  <details class="fold" data-fold="st2"${folds.has("st2") ? " open" : ""}><summary><span>Equipment at home</span></summary><div class="panel" style="margin:0"><div class="grid2">${Object.keys(EQUIP).map(q => `<label class="ck"><input type="checkbox" data-eq="${q}" ${s.equip.includes(q) ? "checked" : ""}> ${esc(EQUIP[q])}</label>`).join("")}</div></div></details>
+  <details class="fold" data-fold="st2"${folds.has("st2") ? " open" : ""}><summary><span>Equipment at home</span></summary><div class="panel" style="margin:0"><div class="grid2">${Object.keys(EQUIP).map(q => `<label class="ck"><input type="checkbox" data-eq="${q}" ${s.equip.includes(q) ? "checked" : ""}> ${esc(EQUIP[q])}</label>`).join("")}</div>${sizeRows(s.equip, s.weights)}</div></details>
+  <details class="fold" data-fold="st7"${folds.has("st7") ? " open" : ""}><summary><span>Set up again</span></summary><div class="panel" style="margin:0">${setupAgainHtml()}</div></details>
   <details class="fold" data-fold="st3"${folds.has("st3") ? " open" : ""}><summary><span>Voice coach</span></summary><div class="panel" style="margin:0">
     <label class="ck"><input type="checkbox" id="st-voice" ${s.voice ? "checked" : ""}> Speak cues, counts and reminders</label>
     <label class="ck"><input type="checkbox" id="st-count" ${s.count ? "checked" : ""}> Count reps out loud at a steady pace</label>
@@ -3501,7 +3505,7 @@ function planCard() {
 }
 function renderToday() {
   const v = $("#view");
-  if (!S.settings.setupDone) { v.innerHTML = ONBOARDING ? setupCard() : firstCard(); return; }
+  if (su || !S.settings.setupDone) { v.innerHTML = setupView(); return; }
   if (S.settings.energyFocus && S.checkin.day !== dk()) { v.innerHTML = feelCard(); return; }
   ensurePlan();
   const c = S.checkin;
@@ -3814,16 +3818,13 @@ document.addEventListener("click", e => {
     case "shuffle": ensurePlan(true); return render();
     case "newplan": S.plan = null; ensurePlan(true); return render();
     case "first-load": { const x = $("#first-text").value.trim(); return x ? restore(x) : toast("Paste the message first"); }
-    case "first-skip": S.settings.setupDone = true; save(); render(); return window.scrollTo(0, 0);
-    case "su-save": S.settings.name = ($("#su-name").value || "").trim(); S.settings.setupDone = true; save(); ensurePlan(true); render(); return window.scrollTo(0, 0);
-    case "su-sample": S.settings.setupDone = true; S.settings.name = ($("#su-name").value || "").trim(); loadExamples(); render(); return window.scrollTo(0, 0);
     case "st-test": say("Hello" + (S.settings.name ? " " + S.settings.name : "") + ". Stand tall, and push the floor away.", true); return;
     case "bk-copy": { const txt = backupText(); try { navigator.clipboard.writeText(txt).then(() => toast("Backup copied"), () => showBackup(txt)); } catch (er) { showBackup(txt); } return; }
     case "bk-file": { try { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([backupText()], { type: "application/json" })); a.download = "trainer-backup-" + dk() + ".json"; document.body.appendChild(a); a.click(); a.remove(); toast("Backup file saved"); } catch (er) { toast("Saving files is blocked here, use Copy"); } return; }
     case "bk-restore": return restore($("#bk-text").value);
     case "ex-add": loadExamples(); toast("Example workouts loaded"); return render();
     case "ex-del": S.log = S.log.filter(s => !s.sample); save(); toast("Examples removed"); ensurePlan(true); return render();
-    case "reset": return ask("Erase all settings, history and notes on this phone?", "Erase", () => { S = fresh(); syncCustom(); save(); fitHome(); view = "today"; render(); });
+    case "reset": return ask("Erase all settings, history and notes on this phone?", "Erase", () => { S = fresh(); su = null; try { localStorage.removeItem(ASIDE); } catch (er) { } syncCustom(); save(); fitHome(); view = "today"; render(); });
   }
 });
 document.addEventListener("change", e => {
@@ -3844,7 +3845,7 @@ document.addEventListener("change", e => {
 });
 document.addEventListener("input", e => {
   if (e.target.id === "libq") { libQ = e.target.value; const pos = e.target.selectionStart; renderLibrary(); const q = $("#libq"); q.focus(); try { q.setSelectionRange(pos, pos); } catch (er) { } }
-  if (e.target.id === "st-name" || e.target.id === "su-name") { S.settings.name = e.target.value.trim(); save(); if (view === "today") $("#hello").textContent = greet() + (S.settings.name ? ", " + S.settings.name : ""); }
+  if (e.target.id === "st-name") { S.settings.name = e.target.value.trim(); save(); if (view === "today") $("#hello").textContent = greet() + (S.settings.name ? ", " + S.settings.name : ""); }
 });
 $("#shade").addEventListener("click", e => { if (e.target.id === "shade") closeShade(); });
 $("#sess").addEventListener("click", e => {
@@ -3909,16 +3910,17 @@ function readSettings(txt) {
 function applySettings(c, word) {
   Object.assign(S.settings, c.settings, { setupDone: true });
   c.never.forEach(i => { S.flags[i] = Object.assign({}, S.flags[i], { hide: true }); });
-  if (!S.current) S.plan = null;
+  if (!S.current) S.plan = null; su = null;
   save(); fitHome(); render(); if (word) toast(word);
 }
+const kgOf = x => parseFloat(String(x).replace(/^\D+/, "")), bySize = k => (a, b) => (kgOf(a) - kgOf(b)) || SIZES[k].indexOf(a) - SIZES[k].indexOf(b);
 function fitHome() {
-  const own = S.settings.weights, W = Object.assign({}, BASE_WEIGHTS, own);
-  if (!own) S.log.forEach(s => (s.items || []).forEach(it => { const L = BY[it.id] && Core.loadFor(it.id); if (L) (it.sets || []).forEach(x => { if (x && x.ld && x.ld !== "none" && x.ld !== "?" && !W[L.kind].includes(x.ld)) W[L.kind] = W[L.kind].concat(x.ld).sort((a, b) => (parseFloat(String(a).replace(/^\D+/, "")) || 0) - (parseFloat(String(b).replace(/^\D+/, "")) || 0)); }); }));
+  const own = S.settings.weights || {}, W = Object.assign({}, BASE_WEIGHTS, own);
+  S.log.forEach(s => (s.items || []).forEach(it => { const L = BY[it.id] && Core.loadFor(it.id); if (L && !own[L.kind]) (it.sets || []).forEach(x => { if (x && x.ld && x.ld !== "none" && x.ld !== "?" && !W[L.kind].includes(x.ld)) W[L.kind] = W[L.kind].concat(x.ld).sort(bySize(L.kind)); }); }));
   Object.assign(Core.LOADS, W);
-  const nums = l => l.join(", ").replace(/ kg(?=,)/g, "");
-  EQUIP.dumbbell = own && own.db ? "Dumbbells, " + W.db[0].replace(" kg", "") + " to " + W.db[W.db.length - 1] : "Dumbbells";
-  EQUIP.band = own && own.band && own.loop ? "Bands: large " + nums(W.band) + "; small loops " + nums(W.loop) : "Bands, large and small loops";
+  const kg = l => l && l.some(x => /kg/.test(x)), nums = l => l.join(", ").replace(/ kg(?=,)/g, "");
+  EQUIP.dumbbell = own.db ? "Dumbbells, " + (W.db.length > 1 ? W.db[0].replace(" kg", "") + " to " : "") + W.db[W.db.length - 1] : "Dumbbells";
+  EQUIP.band = kg(own.band) && kg(own.loop) ? "Bands: large " + nums(W.band) + "; small loops " + nums(W.loop) : "Bands, large and small loops";
 }
 async function carryOver() {
   if (typeof caches === "undefined") return;
@@ -3937,13 +3939,80 @@ async function carryOver() {
     await caches.delete("home-trainer-before");
   } catch (e) { }
 }
-function firstCard() {
-  return `<section class="hero"><h2>Set up this phone</h2><p class="n">You only do this once.</p>
-    <p style="margin-top:12px">Got a settings message? Copy it, paste it here and tap Load.</p>
-    <textarea id="first-text" style="background:var(--bg)" placeholder="Paste the message here" aria-label="Settings message" autocomplete="off" spellcheck="false"></textarea>
-    <button class="btn" id="first-load">Load my settings</button>
-    <button class="ghost" id="first-skip" style="width:100%;margin-top:10px">Start without one</button></section>`;
+let su = null;  
+const KINDS = [["db", "dumbbell", "Dumbbells"], ["band", "band", "Large bands"], ["loop", "band", "Small loop bands"], ["kb", "kettlebell", "Kettlebells"]];
+const ASIDE = KEY + ".aside";
+const keptAside = () => { try { const d = JSON.parse(localStorage.getItem(ASIDE)); return d && d.settings && Array.isArray(d.log) ? d : null; } catch (e) { return null; } };
+const whose = d => d.settings.name || "the earlier person";
+function sizeRows(eq, w, only) {
+  return KINDS.filter(([, q]) => !only || q === only).map(([k, q, n], i, l) => { const all = [...new Set(SIZES[k].concat((w || {})[k] || []))].sort(bySize(k)), on = (w || {})[k] || [], kilo = k === "db" || k === "kb";
+    return `<div class="szs" data-wrow="${q}"${eq.includes(q) ? "" : " hidden"}><h3 class="stitle">${n}${kilo ? ", in kg" : ""}</h3>${i && l[i - 1][1] === q ? "" : '<p class="small" style="margin:4px 0 0">Tap the ones you have, or leave them all off.</p>'}<div class="lds sz${kilo ? "" : " w2"}">${all.map(x => `<button type="button" data-size="${k}|${esc(x)}" aria-pressed="${on.includes(x)}">${esc(kilo ? x.replace(" kg", "") : cap1(x))}</button>`).join("")}</div></div>`; }).join("");
 }
+function startSetup(again) { su = { step: 1, again: !!again, d: JSON.parse(JSON.stringify(Object.assign({}, S.settings, { weights: S.settings.weights || {} }))) }; }
+function setupView() {
+  if (!su) startSetup();
+  const d = su.d, n = su.step, old = keptAside();
+  const pick = (key, opts) => `<div class="choices">${opts.map(([v, a, b]) => `<button type="button" class="choice sel" data-su="${key}:${v}" aria-pressed="${d[key] === v}"><span><b>${a}</b>${b ? `<span>${b}</span>` : ""}</span></button>`).join("")}</div>`;
+  const tick = (key, on, a) => `<label class="ck"><input type="checkbox" data-suc="${key}" ${on ? "checked" : ""}> ${esc(a)}</label>`;
+  const body = {
+    1: () => `<h2 class="ask">What is your first name?</h2><input type="text" id="first-name" value="${esc(d.name)}" maxlength="40" autocomplete="given-name" autocapitalize="words" enterkeyhint="done" aria-label="First name" style="margin-top:14px">
+      <h2 class="ask">Who should show you the moves?</h2>${pick("body", [["w", "A woman"], ["m", "A man"]])}`,
+    2: () => `<h2 class="ask">How much exercise do you do now?</h2>${pick("level", [[1, "Not much yet", "Starts with the easier moves"], [2, "Some", "Adds moves that ask a little more"], [3, "A lot", "Includes the hardest moves"]])}`,
+    3: () => `<h2 class="ask">What do you have at home?</h2><div style="margin-top:8px">${Object.keys(EQUIP).filter(q => q !== "wall" && q !== "mat").map(q => tick("equip:" + q, d.equip.includes(q), { dumbbell: "Dumbbells", band: "Bands, large and small loops" }[q] || EQUIP[q]) + sizeRows(d.equip, d.weights, q)).join("")}</div>`,
+    4: () => `<h2 class="ask">Anything to go easy on?</h2><div style="margin-top:8px">${tick("knee", d.kneeCare, "My knees. No added weight or jumps on knee moves")}${tick("slow", d.pace === "slower", "Longer recovery between workouts. Good if you are over 50")}</div>
+      <h2 class="ask">Is jumping fine?</h2>${pick("impact", [[0, "No jumping"], [1, "Small hops"], [2, "Yes, any jumping"]])}`
+  }[n]();
+  return `<div class="setup"><p class="small" style="margin:0">Question ${n} of 4</p>${body}
+    <button class="btn" data-su="next" style="margin-top:22px">${n < 4 ? "Next" : su.again ? "Save" : "Make my first workout"}</button>
+    <div class="row" style="display:flex;justify-content:space-between;margin-top:6px">${n > 1 ? '<button class="plain" data-su="back">Back</button>' : su.again ? '<button class="plain" data-su="stop">Cancel</button>' : "<span></span>"}<button class="plain" data-su="skip">${su.again ? "Save and close" : "Skip the rest"}</button></div>
+    ${n === 1 && !su.again ? `<details class="fold" data-fold="first"${folds.has("first") ? " open" : ""} style="margin-top:14px"><summary><span>I have a settings message</span></summary>
+      <p class="small" style="margin:0 0 8px">Copy the message, paste it here and tap Load.</p>
+      <textarea id="first-text" placeholder="Paste the message here" aria-label="Settings message" autocomplete="off" spellcheck="false"></textarea>
+      <button class="ghost" id="first-load" style="width:100%;margin:10px 0">Load my settings</button></details>${old ? `<button class="ghost" data-su="swap" style="width:100%;margin-top:14px">Go back to ${esc(whose(old))}</button>` : ""}` : ""}</div>`;
+}
+function setupDone() {
+  const d = su.d, again = su.again; Object.keys(d.weights).forEach(k => { if (!d.weights[k].length) delete d.weights[k]; });
+  const w = Object.keys(d.weights).length ? d.weights : undefined;
+  ["name", "body", "level", "equip", "kneeCare", "pace", "impact"].forEach(k => { S.settings[k] = d[k]; });
+  if (w) S.settings.weights = w; else delete S.settings.weights;
+  S.settings.name = S.settings.name.trim().slice(0, 40); S.settings.setupDone = true; su = null;
+  if (!S.current && !(S.plan && S.plan.doneAt)) S.plan = null;
+  save(); fitHome(); view = "today"; render(); scrollTo(0, 0); if (again) toast("Saved");
+}
+const setupAgainHtml = () => { const old = keptAside(); return `<p class="small muted" style="margin:0">Go through the questions again. Your workouts and notes stay.</p><button class="ghost" data-su="again" style="width:100%;margin-top:10px">Answer the questions again</button>
+  <p class="small muted" style="margin:18px 0 0">Someone else is using this phone? They get their own setup, and what is here now is kept aside.</p><button class="ghost" data-su="other" style="width:100%;margin-top:10px">Set up for another person</button>
+  ${old ? `<button class="ghost" data-su="swap" style="width:100%;margin-top:10px">Go back to ${esc(whose(old))}</button>` : ""}`; };
+function putAside(next) {
+  try { localStorage.setItem(ASIDE, JSON.stringify(S)); } catch (e) { return toast("There is no room to keep both. Save a backup file first"); }
+  S = Object.assign(fresh(), next || {}); S.settings = Object.assign({}, DEF, S.settings); if (!Array.isArray(S.custom)) S.custom = [];
+  su = null; syncCustom(); save(); fitHome(); view = "today"; render(); scrollTo(0, 0);
+}
+document.addEventListener("click", e => {
+  const z = e.target.closest && e.target.closest("[data-size]");
+  if (z) {
+    const i = z.dataset.size.indexOf("|"), k = z.dataset.size.slice(0, i), x = z.dataset.size.slice(i + 1), box = su ? su.d : S.settings, w = box.weights = Object.assign({}, box.weights), on = w[k] || [];
+    w[k] = on.includes(x) ? on.filter(y => y !== x) : on.concat(x).sort(bySize(k)); z.setAttribute("aria-pressed", String(w[k].includes(x)));
+    if (!su) { if (!w[k].length) delete w[k]; if (!Object.keys(w).length) delete S.settings.weights; save(); fitHome(); }
+    return;
+  }
+  const t = e.target.closest && e.target.closest("[data-su]"); if (!t) return;
+  const [k, v] = t.dataset.su.split(":");
+  if (v !== undefined) { su.d[k] = k === "body" ? v : Number(v); t.parentNode.querySelectorAll("[data-su]").forEach(b => b.setAttribute("aria-pressed", String(b === t))); return; }
+  const go = n => { su.step = n; render(); scrollTo(0, 0); };
+  if (k === "next") return su.step < 4 ? go(su.step + 1) : setupDone();
+  if (k === "back") return go(su.step - 1);
+  if (k === "skip") return setupDone();
+  if (k === "stop") { su = null; view = "setup"; return render(); }
+  if (k === "again") { startSetup(true); view = "today"; render(); return scrollTo(0, 0); }
+  if (k === "swap") { const d = keptAside(); return d && putAside(d); }
+  if (k === "other") { const d = keptAside(); return ask("Start fresh for another person? " + (S.settings.name ? S.settings.name + "'s" : "These") + " workouts and settings are kept aside on this phone, and you can go back to them in Settings." + (d ? " They take the place of the ones kept for " + whose(d) + ", which are erased." : ""), "Start fresh", () => putAside(null)); }
+});
+document.addEventListener("input", e => { if (e.target.id === "first-name" && su) su.d.name = e.target.value; });
+document.addEventListener("change", e => {
+  const t = e.target, c = t.dataset && t.dataset.suc, q = c ? c.split(":")[1] : t.dataset && t.dataset.eq;
+  if (c && su) { if (q) su.d.equip = t.checked ? su.d.equip.concat(q) : su.d.equip.filter(x => x !== q); else if (c === "knee") su.d.kneeCare = t.checked; else if (c === "slow") su.d.pace = t.checked ? "slower" : "normal"; }
+  if (q) { document.querySelectorAll("[data-wrow]").forEach(r => { if (r.dataset.wrow === q) r.hidden = !t.checked; }); }
+});
 function backupText() { const d = Object.assign({}, S, { current: null }); return JSON.stringify({ app: "home-trainer", v: 1, saved: Date.now(), data: d }); }
 function showBackup(txt) { const ta = $("#bk-text"); if (ta) { ta.value = txt; ta.select(); } toast("Select all and copy the text"); }
 function restore(txt) {

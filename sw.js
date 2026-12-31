@@ -1,4 +1,4 @@
-const VERSION = "home-trainer-v63-2026-12-31", FIGURES = "home-trainer-figures-83b515cec7";
+const VERSION = "home-trainer-v64-2026-12-31", FIGURES = "home-trainer-figures-83b515cec7";
 const FILES = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 const BIG = ["body-man.js", "body-woman.js", "figures.js", "pics-man.js", "pics-woman.js", "tech-arms.js", "tech-balmob.js", "tech-core.js", "tech-figures.js", "tech-hips.js", "tech-legs.js", "tech-upper.js", "technique.js"];
 const fill = (name, list) => caches.open(name).then(c => Promise.all(list.map(f => c.match(f).then(hit => hit || fetch(new Request(f, { cache: "reload" })).then(r => { if (!r.ok) throw Error(f); return c.put(f, r); })))));

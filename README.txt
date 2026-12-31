@@ -9,7 +9,9 @@ Put it on a phone
    "Deploy from a branch", branch "main", folder "/ (root)".
 2. Open the address that Pages shows on the phone, on Wi-Fi, and wait about a minute so everything is
    saved for offline use. Then add it to the home screen or install it.
-3. The first screen asks for a settings message. Paste one and tap "Load my settings", or start without.
+3. The first time it opens, the app asks four short questions: name and figure, how much exercise you
+   do, what you have at home, and what to go easy on. Every question can be skipped, and everything can be
+   changed later in Settings. With a settings message, open "I have a settings message" and paste it instead.
 
 Updating
 - Upload the new files over the old ones. Phones pick up the new version the next time they open the app

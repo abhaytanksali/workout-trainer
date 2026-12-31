@@ -361,6 +361,8 @@ nav.tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
 .bat::before{content:"";position:absolute;left:5px;right:5px;top:-6.5px;height:4px;border-radius:2px 2px 0 0;background:var(--ink)}
 .bat i{position:absolute;left:2.5px;right:2.5px;bottom:2.5px;border-radius:2.5px;background:var(--act)}
 .bat.high i{height:34px}.bat.ok i{height:19px}.bat.low i{height:7px;background:var(--mid)}
+.mood{flex:none;width:30px;height:30px;margin:0 -2px;fill:none;stroke:var(--ink);stroke-width:2.2;stroke-linecap:round}
+.seg button[data-v=off]{flex-basis:100%}
 .ask{font-size:22px;font-weight:600;margin:26px 0 0}
 .hero{background:var(--panel);border-radius:24px;padding:20px 20px 18px;margin:8px 0 6px}
 .daymap{margin:12px 0 0}
@@ -2442,13 +2444,42 @@ const EX = [
     return o;
   }
   function lastIdsByMuscle(log, now) {
-    const out = {};
+    const out = {}, extra = {};
     for (const s of log.slice().sort((a, b) => b.start - a.start)) {
       if (s.start > now) continue;
       const here = {};
       for (const it of s.items || []) { const e = BY_ID[it.id]; if (!e || e.t === "mobility" || !doneSets(it).length) continue; for (const m of e.m) (here[m] = here[m] || []).push(e.id); }
+      if (s.quick) { for (const m in here) if (!out[m]) extra[m] = (extra[m] || []).concat(here[m]); continue; }
       for (const m in here) if (!out[m]) out[m] = here[m];
     }
+    for (const m in extra) out[m] = (out[m] || []).concat(extra[m]);
+    return out;
+  }
+  const REGION = { legs: FAM.legs, push: ["chest", "shoulders", "triceps"], pull: ["lats", "upper_back", "biceps"], core: ["abs", "obliques", "lower_back"] };
+  const QUICK = 3, ROUNDS = 3;
+  const wide = e => e.t === "reps" && (COMPOUND.includes(e.p) && e.m.length + e.s.length >= 3 || (e.p === "core" && e.m.length + e.s.length >= 4)) || (!!e.hy && PAIR_T.includes(e.t));
+  function quickPick(c, have, not) {
+    const S = c.status, mine = have.map(p => BY_ID[p.id]).filter(e => !light_(e)), regs = (e, k) => Object.keys(REGION).filter(r => e[k].some(m => REGION[r].includes(m)));
+    const done = new Set(mine.flatMap(e => regs(e, "m"))), half = new Set(mine.flatMap(e => regs(e, "s"))), twin = (a, b) => [].concat(a.tw || []).includes(b.id) || [].concat(b.tw || []).includes(a.id);
+    let top = null, topS = -1e9;
+    for (const e of EX) {
+      if (!wide(e) || !allowed(e, c) || (not || []).includes(e.id) || c.skip.includes(e.id) || mine.some(p => p.id === e.id || twin(p, e))) continue;
+      const r = Math.min(...e.m.map(m => S[m].r)), last = c.lastDone[e.id], d = last ? (c.now - last) / DAY : 99, main = regs(e, "m"), f = c.flags[e.id], fs = c.feel[e.id];
+      let sc = (e.hy ? 4.5 : 0) + 2 * r - (r < 0.5 ? 2 : 0) - (d < 1.5 ? 2 : d < 3 ? 1 : 0);
+      sc += main.filter(x => !done.has(x)).length * 1.6 + regs(e, "s").filter(x => !main.includes(x) && !done.has(x) && !half.has(x)).length * 0.5;
+      for (const p of mine) sc -= e.m.filter(m => p.m.includes(m)).length * 0.6 + (p.p === e.p ? 0.8 : 0);
+      if (!e.hy && e.l === 1) sc += 0.4;
+      if (f && f.fav) sc += 0.8;
+      if (fs) sc -= fs.miss >= 2 ? 1.5 : 0;
+      sc += c.rand() * 1.2;
+      if (sc > topS) { top = e; topS = sc; }
+    }
+    return top;
+  }
+  function quickItems(c) {
+    const out = [];
+    while (out.length < QUICK) { const e = quickPick(c, out); if (!e) break; out.push(Object.assign(item(e, slotSpec("main"), c), { sets: ROUNDS, rest: 45 })); }
+    out.forEach((it, k) => { it.of = out.length; it.pos = k; });
     return out;
   }
   function makeCtx(o) {
@@ -2460,6 +2491,7 @@ const EX = [
       settings, now, prog, flags, upgrades,
       checkin: Object.assign({ energy: "ok", sore: [] }, o.checkin || {}),
       status: status(o.log || [], now, settings.pace === "slower" ? 1.3 : 1),
+      full: (o.log || []).some(s => s.quick) ? status(o.log.filter(s => !s.quick), now, settings.pace === "slower" ? 1.3 : 1) : null,
       lastDone: lastDone(o.log || []),
       feel: feelStats(o.log || []),
       lastIds: lastIdsByMuscle(o.log || [], now),
@@ -2584,10 +2616,10 @@ const EX = [
     const week = (o.log || []).filter(x => c.now - x.start < 6.5 * DAY && c.now - x.start >= 0).length;
     const readyMajors = MAJOR.filter(m => S[m].r >= 0.8).length;
     const cap = st.days === 0 ? Infinity : (st.days || 4);
-    const pick = PICKS[o.pick] ? o.pick : null, light = !pick && !st.supersets && (majorR < 0.5 || readyMajors < 3 || week >= cap);
+    const pick = PICKS[o.pick] ? o.pick : null, quick = !pick && c.checkin.energy === "off", light = !pick && !quick && !st.supersets && (majorR < 0.5 || readyMajors < 3 || week >= cap);
     const notes = [];
-    if (!pick && week >= cap && majorR >= 0.5) notes.push(week + " workouts in the last 7 days, which meets the weekly goal. A rest day is fine, or do this light session.");
-    if (!pick && st.energyFocus && !st.supersets) {
+    if (!pick && !quick && week >= cap && majorR >= 0.5) notes.push(week + " workouts in the last 7 days, which meets the weekly goal. A rest day is fine, or do this light session.");
+    if (!pick && !quick && st.energyFocus && !st.supersets) {
       if (c.checkin.energy === "low") { tpl.main = tpl.main.map(f => ["knee", "hip", "legs", "legs1"].includes(f) ? "arms" : f); notes.push("Feeling weak today, so an arms day with fewer rounds."); }
       else { tpl.main = tpl.main.length >= 5 ? ["knee", "push", "pull", "hip", "legs"] : tpl.main.length === 4 ? ["knee", "upper", "hip", "legs"] : tpl.main.map(f => f === "upper" ? f : "legs1"); notes.push(st.focus === "lower" ? "Legs first today, they are your main goal." : "Legs first today."); }
     }
@@ -2600,7 +2632,8 @@ const EX = [
     const picked = { warm: [], balance: [], power: [], main: [], hold: [], core: [], cool: [] };
     const all = () => [].concat(...Object.values(picked));
     const add = (key, slot) => { const ex = best(slot, c, all()); if (ex) picked[key].push(item(ex, slot, c)); return ex; };
-    const SS = pick || st.supersets && !light;
+    const SS = pick || st.supersets && !light && !quick;
+    if (quick) { Object.assign(tpl, { warm: 2, balance: 0, power: 0, main: [], hold: 0, core: 0, cool: 2 }); picked.main = quickItems(c); }
     if (SS) {
       tpl.balance = Math.min(tpl.balance, 1); tpl.power = 0; tpl.hold = 0; tpl.core = 0; tpl.main = [];
       const en = c.checkin.energy, legs = m => FAM.legs.includes(m);
@@ -2616,7 +2649,7 @@ const EX = [
       const chestArms = Math.floor(c.now / (7 * DAY)) % 2 === 0;
       if (st.legSplit) {
         const ok = d => DAYS[d].key.filter(m => S[m].r >= 0.8).length / DAYS[d].key.length >= 0.67 && !(DAYS[d].legs && en === "low");
-        const wait = d => { const l = Math.max(0, ...DAYS[d].key.map(m => S[m].last || 0)); return (l ? (c.now - l) / DAY : 14) * DAYS[d].w; };
+        const wait = d => { const l = Math.max(0, ...DAYS[d].key.map(m => (c.full || S)[m].last || 0)); return (l ? (c.now - l) / DAY : 14) * DAYS[d].w; };
         const days = Object.keys(DAYS).filter(ok).sort((x, y) => wait(y) - wait(x));
         if (days.length) {
           legDay = days[0]; let own = DAYS[legDay].pairs;
@@ -2642,7 +2675,7 @@ const EX = [
         ia.slot.ml = pr.a; ib.slot.ml = sb.ml; if (pr.as) ia.slot.sp = pr.as; if (pr.bs) ib.slot.sp = pr.bs; if (pr.cap) ia.slot.cap = ib.slot.cap = pr.cap; picked.main.push(ib);
       }
       const logs = (o.log || []).slice().sort((x, y) => x.start - y.start);
-      let since = 0; for (let k = logs.length - 1; k >= 0; k--) { if ((logs[k].items || []).some(i => BY_ID[i.id] && BY_ID[i.id].hy)) break; since++; }
+      let since = 0; for (let k = logs.length - 1; k >= 0; k--) { if (logs[k].quick) continue; if ((logs[k].items || []).some(i => BY_ID[i.id] && BY_ID[i.id].hy)) break; since++; }
       if (n >= 2 && since >= 4 && !picked.main.some(i => BY_ID[i.id].hy)) {
         let bestH = null;
         for (const h of EX) {
@@ -2684,14 +2717,18 @@ const EX = [
     if (tpl.warm && march && allowed(march, c)) picked.warm.push(item(march, slotSpec("warm"), c));
     while (picked.warm.length < tpl.warm && add("warm", slotSpec("warm")));
     while (picked.cool.length < tpl.cool && add("cool", slotSpec("cool")));
-    if (!SS) picked.main.sort((a, b) => (FAM.legs.includes(BY_ID[b.id].m[0]) ? 1 : 0) - (FAM.legs.includes(BY_ID[a.id].m[0]) ? 1 : 0));
-    return Object.assign(pick ? Object.assign({ pick }, tpl.more ? { more: 1 } : {}) : {}, {
+    if (!SS && !quick) picked.main.sort((a, b) => (FAM.legs.includes(BY_ID[b.id].m[0]) ? 1 : 0) - (FAM.legs.includes(BY_ID[a.id].m[0]) ? 1 : 0));
+    return Object.assign(quick ? { quick: 1 } : pick ? Object.assign({ pick }, tpl.more ? { more: 1 } : {}) : {}, {
       date: o.dateKey, made: c.now, light, notes, checkin: c.checkin, minutes: st.minutes,
       blocks: BLOCKS.map(([key, title]) => ({ key, title: SS && st.supersets && key === "main" ? "3 supersets" : title, items: picked[key] })).filter(b => b.items.length)
     });
   }
   function swap(p, blockKey, idx, o) {
     const c = makeCtx(o), b = p.blocks.find(x => x.key === blockKey); if (!b) return false;
+    if (b.items[idx].of) {
+      const old = b.items[idx], no = (old.rejected || []).concat(old.id), e = quickPick(c, b.items.filter(x => x !== old), no); if (!e) return false;
+      b.items[idx] = Object.assign(item(e, slotSpec("main"), c), { sets: old.sets, rest: old.rest, of: old.of, pos: old.pos, rejected: no.slice(-12) }); return true;
+    }
     const cur = b.items[idx], slot = cur.slot.ml ? Object.assign(slotSpec("main"), { types: cur.slot.types || PAIR_T, ml: cur.slot.ml, sp: cur.slot.sp, cap: cur.slot.cap }) : cur.slot.key === "extra" ? slotSpec("main", MUSCLES[BY_ID[cur.id].m[0]].f) : slotSpec(cur.slot.key, cur.slot.fam);
     const others = [].concat(...p.blocks.map(x => x.items)).filter(x => x !== cur);
     const rejected = (cur.rejected || []).concat(cur.id);
@@ -3286,7 +3323,7 @@ function answerFeel(ans, where) {
   c.feelStep = "fix"; renderSession(); say(speech, true);
 }
 function buildSession(c, end) {
-  return { id: "s" + c.start, start: c.start, end, items: c.items.map(i => Object.assign({ id: i.id, target: i.target, sets: i.done.slice() }, i.feel ? { feel: i.feel } : {})) };
+  return { id: "s" + c.start, start: c.start, end, items: c.items.map(i => Object.assign({ id: i.id, target: i.target, sets: i.done.slice() }, i.feel ? { feel: i.feel } : {})), ...(c.quick ? { quick: 1 } : {}) };
 }
 function cueList(ex) { return ex.cues.concat(ex.mx.map(([a, b]) => b + ".")).concat(ex.rom ? [ex.rom] : []); }
 function beginSet() {
@@ -3378,23 +3415,8 @@ function saveSet(set) {
   if (it.ld && it.ld !== "?" && Core.loadFor(ex.id)) set.ld = it.ld;
   it.done.push(set);
   if (set.pain) { c.phase = "pain"; renderSession(); say("Stop this one. Pain is a signal. Let's move on.", true); return; }
-  if (!it.feel && FEEL_TYPES.includes(ex.t)) { c.phase = "feel"; c.feelStep = "ask"; c.fix = null; renderSession(); say("Did you feel it in the " + feelWhere(ex) + "?", true); return; }
+  if (!it.feel && !it.of && FEEL_TYPES.includes(ex.t)) { c.phase = "feel"; c.feelStep = "ask"; c.fix = null; renderSession(); say("Did you feel it in the " + feelWhere(ex) + "?", true); return; }
   afterSet();
-}
-function afterSet() {
-  const c = cur(), it = curItem(), ex = BY[it.id];
-  if (it.pair) {
-    const mate = c.items[c.idx + (it.pos ? -1 : 1)];
-    if (!it.pos && mate && mate.pair === it.pair && c.set < mate.sets) { c.idx++; c.phase = "ready"; c.tip = ""; renderSession(true); return; }
-    if (it.pos && mate && mate.pair === it.pair && c.set + 1 < it.sets) return startRest(it.rest, false, { idx: c.idx - 1, set: c.set + 1 });
-    if (c.idx + 1 < c.items.length) return startRest(Math.min(it.rest, 75), true);
-    c.idx = c.items.length; c.phase = "summary"; say("Workout complete. Well done!", true); return renderSession();
-  }
-  if (c.set + 1 < it.sets) { c.set++; startRest(it.rest, false); }
-  else if (c.idx + 1 < c.items.length) {
-    const quick = ex.t === "mobility" || ex.t === "balance";
-    if (quick) nextExercise(); else startRest(Math.min(it.rest, 60), true);
-  } else { c.idx = c.items.length; c.phase = "summary"; say("Workout complete. Well done!", true); renderSession(); }
 }
 function nextExercise() { stopRun(); const c = cur(); c.idx++; c.set = 0; c.nextEx = false; c.phase = "ready"; renderSession(true); }
 function startRest(secs, toNext, go) {
@@ -3421,10 +3443,11 @@ function startRest(secs, toNext, go) {
 function goRound() { const c = cur(), g = c.goto; c.goto = null; c.idx = g.idx; c.set = g.set; c.phase = "ready"; renderSession(true); }
 function switchExercise(id) {
   const c = cur(), it = curItem(), ex = BY[id]; stopRun();
+  if (it.done.length) { const old = Object.assign({}, it, { sets: it.done.length }); ["pair", "of", "pos"].forEach(k => delete old[k]); c.items.unshift(old); c.idx++; }
   const r = ex.d.h || ex.d.r, p = S.prog[id];
   Object.assign(it, { id, target: p ? Math.max(r[0], Math.min(r[1], p.target)) : r[0], unit: ex.d.h ? "s" : "reps", side: !!ex.sd, rest: ex.rest || Core.REST[ex.t], done: [] });
   delete it.feel; delete it.ld; delete it.pick; delete it.why;
-  c.set = 0; c.phase = "ready"; renderSession(true);
+  if (!it.of) c.set = 0; c.phase = "ready"; renderSession(true);
 }
 function commitSession() {
   const c = cur(), end = Date.now(), sess = buildSession(c, end);
@@ -3446,16 +3469,16 @@ function sheet(title, html) {
   return sh;
 }
 const ICON_GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>';
-const FEEL = [["high", "Energetic", "Rested and ready"], ["ok", "Normal", "An ordinary day"], ["low", "Tired", "Weak or low on energy"]];
+const FEEL = [["high", "Energetic", "Rested and ready"], ["ok", "Normal", "An ordinary day"], ["low", "Tired", "Weak or low on energy"], ["off", "Not in the mood", "A short one, and one round is enough"]];
 const feelWord = v => (FEEL.find(f => f[0] === v) || FEEL[1])[1];
 const levIcon = n => `<i class="lev" aria-hidden="true">${[1, 2, 3].map(k => `<i class="${k <= n ? "x" : ""}"></i>`).join("")}</i>`;
-const batIcon = v => `<i class="bat ${v}" aria-hidden="true"><i></i></i>`;
+const batIcon = v => v === "off" ? '<svg class="mood" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12"/><path d="M9.5 18.5h9M10 11v1M18 11v1"/></svg>' : `<i class="bat ${v}" aria-hidden="true"><i></i></i>`;
 function feelCard() {
   return `<h2 class="ask">How do you feel today?</h2><div class="choices">${FEEL.map(([v, a, b]) => `<button class="choice" data-fday="${v}">${batIcon(v)}<span><b>${a}</b><span>${b}</span></span></button>`).join("")}</div>`;
 }
 function openCheckin() {
   const c = S.checkin;
-  sheet("How you feel today", `${segHtml("energy", [["low", "Tired"], ["ok", "Normal"], ["high", "Energetic"]], c.energy, "checkin")}
+  sheet("How you feel today", `${segHtml("energy", [["low", "Tired"], ["ok", "Normal"], ["high", "Energetic"], ["off", "Not in the mood"]], c.energy, "checkin")}
     <h3 class="stitle">Anything sore or painful?</h3><div class="chips">${Object.keys(JOINTS).map(j => `<button type="button" class="chipbtn" data-sore="${j}" aria-pressed="${c.sore.includes(j)}">${esc(JOINTS[j])}</button>`).join("")}</div>
     ${S.settings.energyFocus ? "" : `<h3 class="stitle">Time today, in minutes</h3>${segHtml("minutes", [[20, "20"], [30, "30"], [45, "45"], [60, "60"]], c.minutes || S.settings.minutes, "checkin")}`}
     <p class="small">Today's workout changes to suit.</p><button class="btn" id="ck-ok">Done</button>`).dataset.sheet = "checkin";
@@ -3470,7 +3493,7 @@ const SHORT = { quads: "front thighs", hamstrings: "back thighs", hip_flexors: "
 const feelShort = ex => cap1(ex.m.slice(0, 2).map(m => SHORT[m] || PLAIN[m]).join(", "));
 const feelTag = ex => ex.t === "mobility" ? "" : `<span class="feel">${esc(feelShort(ex))}</span>`;
 let editPlan = false;
-function doseShort(it) { return (it.sets > 1 ? it.sets + " × " : "") + it.target + (it.unit === "s" ? " sec" : " reps") + (it.side ? " each side" : ""); }
+function doseShort(it) { return (it.sets > 1 && !it.of ? it.sets + " × " : "") + it.target + (it.unit === "s" ? " sec" : " reps") + (it.side ? " each side" : ""); }
 function itemRow(it, bk, i) {
   const ex = BY[it.id], fs = feelStats()[it.id], L = Core.loadFor(it.id), last = L && Core.lastLoad(S.log, it.id);
   const tag = it.up ? "You added this" : fs && fs.last && fs.last.ans !== "yes" ? "Not felt last time" : "";
@@ -3544,7 +3567,7 @@ function openPick() {
   const st = Core.status(S.current ? S.log.concat(buildSession(S.current, Date.now())) : S.log, Date.now(), S.settings.pace === "slower" ? 1.3 : 1), now = pickOf();
   const rest = ms => { const t = tiredOf(ms, st); return !t.length ? "Rested" : t.length === ms.length || t.length > 3 ? "Still resting" : cap1(joinAnd(t.map(m => mName(m).toLowerCase()))) + " still resting"; };
   const row = (g, a, b) => `<button class="choice sel" data-pickday="${g}" aria-pressed="${(now || "") === g}"><span><b>${a}</b><span>${esc(b)}</span></span></button>`;
-  const sh = sheet("Today's muscles", `<div class="choices tight">${row("", "App's choice", "What has had the most rest")}${Object.entries(Core.PICKS).map(([g, x]) => row(g, x.n, rest(x.m))).join("")}</div><p class="small">For today only.</p>`);
+  const sh = sheet("Today's muscles", `<div class="choices tight">${row("", "App's choice", S.checkin.energy === "off" ? "A short whole body workout" : "What has had the most rest")}${Object.entries(Core.PICKS).map(([g, x]) => row(g, x.n, rest(x.m))).join("")}</div><p class="small">For today only.</p>`);
   sh.querySelectorAll("[data-pickday]").forEach(b => b.onclick = () => choosePick(b.dataset.pickday || null));
 }
 function pickLine(p) {
@@ -3559,6 +3582,7 @@ function planTitle(p) {
     if (m) { title = /^Legs/.test(m[2]) ? "Leg day" : m[2]; if (m[1].trim()) rest.push(m[1].trim()); }
     else rest.push(t);
   }
+  if (p.quick) { const it = coreBlocks(p).flatMap(b => b.items); title = it.length && it.every(i => BY[i.id].hy) ? "Short hybrid workout" : "Short whole body workout"; if (it.some(i => i.of)) rest.unshift("One round is enough. Do more only if you feel like it."); }
   if (p.pick) title = p.more ? Core.PICKS[p.pick].n + " and more" : Core.PICKS[p.pick].title;
   return { title, rest };
 }
@@ -3566,14 +3590,14 @@ const aside = k => k === "warm" || k === "cool";
 function coreBlocks(p) { const c = p.blocks.filter(b => !aside(b.key)); return c.length ? c : p.blocks; }
 function planCard() {
   const p = S.plan, core = coreBlocks(p), extra = p.blocks.filter(b => !core.includes(b)), n = core.reduce((a, b) => a + b.items.length, 0);
-  if (p.doneAt) return `<section class="hero"><h2>Done for today</h2><p class="n">Well done${S.settings.name ? ", " + esc(S.settings.name) : ""}. Rest well.</p><button class="ghost" id="newplan" style="width:100%;margin-top:16px">Do another workout</button></section>`;
+  if (p.doneAt) return `<section class="hero"><h2>Done for today</h2><p class="n">Well done${S.settings.name ? ", " + esc(S.settings.name) : ""}. Rest well.</p><button class="ghost" id="newplan" style="width:100%;margin-top:16px">${p.quick ? "I feel better, give me a full workout" : "Do another workout"}</button></section>`;
   const T = planTitle(p), ms = Core.planMuscles(Object.assign({}, p, { blocks: core }));
   const li = b => (it, i) => itemRow(it, b.key, i), ol = '<ol class="items" style="border:0">';
-  const rows = core.flatMap(b => b.items.map((it, i) => ({ g: it.pair ? "Set " + it.pair : "Add-on", h: li(b)(it, i) })));
+  const rows = core.flatMap(b => b.items.map((it, i) => ({ g: it.pair ? "Set " + it.pair : it.of ? "Up to " + it.sets + " rounds" : "Add-on", h: li(b)(it, i) })));
   const names = [...new Set(rows.map(r => r.g))].sort((a, b) => (a === "Add-on") - (b === "Add-on")), plain = names.length === 1 && names[0] === "Add-on";
   const list = names.map(g => `<div class="wk">${plain ? "<h3>Workout</h3>" : `<h3>${g}</h3>`}${ol}${rows.filter(r => r.g === g).map(r => r.h).join("")}</ol></div>`).join("");
   const side = k => extra.filter(b => b.key === k).map(b => fold("blk-" + k, k === "warm" ? "Warm-up" : "Cool-down", `<p class="small" style="margin:0 0 4px">Suggested moves. Your own are fine too.</p>${ol}${b.items.map(li(b)).join("")}</ol>`)).join("");
-  return `<section class="hero"><div class="hrow"><h2>${esc(T.title)}</h2><button class="plain" id="td-pick" aria-label="Switch today's muscles">Switch</button></div><p class="n">${pl(n, "exercise")}, about ${Core.estMinutes(p)} minutes</p>${pickLine(p)}${T.rest.map(t => `<p>${esc(t)}</p>`).join("")}<div class="daymap">${dayMap(ms)}</div>${ms.size ? `<p class="mlist">${esc(cap1([...ms].map(mName).join(", ").toLowerCase()))}</p>` : ""}</section>
+  return `<section class="hero"><div class="hrow"><h2>${esc(T.title)}</h2><button class="plain" id="td-pick" aria-label="Switch today's muscles">Switch</button></div><p class="n">${pl(n, "exercise")}, about ${p.quick ? Math.max(1, Core.estMinutes({ blocks: core.map(b => ({ items: b.items.map(i => Object.assign({}, i, { sets: 1 })) })) })) + " minutes a round" : Core.estMinutes(p) + " minutes"}</p>${pickLine(p)}${T.rest.map(t => `<p>${esc(t)}</p>`).join("")}<div class="daymap">${dayMap(ms)}</div>${ms.size ? `<p class="mlist">${esc(cap1([...ms].map(mName).join(", ").toLowerCase()))}</p>` : ""}</section>
     <section class="plan"><div class="rowhead"><h3>Your session</h3><button class="plain" id="pl-edit">${editPlan ? "Done" : "Change"}</button></div>
     ${editPlan ? '<p class="small" style="margin:0">Take a move out, or get a new workout.</p><button class="ghost" id="shuffle" style="width:100%;margin-top:10px">Give me a different workout</button>' : ""}
     ${side("warm")}${list}${side("cool")}</section>`;
@@ -3685,6 +3709,7 @@ function setRing(frac) {
 function setBig(v, small) { const el = $("#bigv"); if (el) { el.classList.toggle("txt", !/^\d+$/.test(String(v))); el.innerHTML = esc(v) + (small ? `<small>${esc(small)}</small>` : "<small>&nbsp;</small>"); } }
 function whereText(c, it) {
   const lead = it.bk === "warm" ? "Warm-up" : it.bk === "cool" ? "Cool-down" : it.pair ? "Set " + it.pair : c.items.some(x => x.pair) ? "Add-on" : "";
+  if (it.of) return "Round " + (c.set + 1);
   return cap1([lead, it.sets > 1 ? "round " + (c.set + 1) + " of " + it.sets : ""].filter(Boolean).join(", "));
 }
 function offerHtml(c) {
@@ -3705,7 +3730,7 @@ function stageHtml(c, it, ex) {
       return [`${head}${feel}${fig(ex.id)}
         <div class="tiles${L ? "" : " one"}"><div class="tile"><span>${secs ? "Hold" : "Do"}</span><b>${it.target} <em>${unit}</em></b><span>${it.side ? "each side" + (lastN && !L ? ", last time " + lastN : "") : lastN ? "Last time " + lastN : "First time"}</span></div>${loadTile(it, ex)}</div>
         ${it.why ? `<p class="line">${esc(it.why)}</p>` : c.set === 0 ? `<p class="line">${esc(S.notes[ex.id] || ex.setup[0])}</p>` : ""}`,
-      `<button class="go" id="s-go">Start</button><div class="two"><button class="plain" id="s-how">How to do it</button>${c.set === 0 && !it.done.length && S.plan && S.plan.blocks.some(b => b.items.some(x => x.id === it.id)) ? '<button class="plain" id="s-swap">Swap or skip</button>' : '<button class="plain" id="s-skip">Skip</button>'}</div>`];
+      `<button class="go" id="s-go">Start</button><div class="two"><button class="plain" id="s-how">How to do it</button>${c.set === 0 && !it.done.length && S.plan && S.plan.blocks.some(b => b.items.some(x => x.id === it.id)) ? '<button class="plain" id="s-swap">Swap or skip</button>' : it.of && c.set > 0 && c.items.slice(c.idx - it.pos, c.idx).every(x => x.out) ? '<button class="plain" id="s-enough">That\'s enough</button>' : '<button class="plain" id="s-skip">Skip</button>'}</div>`];
     }
     case "work": return [`<p class="where">${esc(whereText(c, it))}${it.side ? (live.side ? ", second side" : ", first side") : ""}${L && it.ld && it.ld !== "?" ? ", " + esc(it.ld === "none" ? "no weight" : it.ld) : ""}</p><h2 class="sname">${esc(ex.n)}</h2>${feel}${fig(ex.id)}
       <div class="count"><div class="big${secs ? " txt" : ""}" id="bigv">${secs ? "Ready" : 0}<small>&nbsp;</small></div><div class="meter"><b id="mfg"></b></div></div>
@@ -3720,8 +3745,11 @@ function stageHtml(c, it, ex) {
     case "rest": {
       const go = c.goto ? c.items[c.goto.idx] : null, ni = c.nextEx ? c.items[c.idx + 1] : go || it, nx = BY[ni.id], n = c.nextEx ? 0 : go ? c.goto.set : c.set;
       const tip = (c.tip || "").replace(/^Next: .*?\. (?=\S)/, "").replace(/^Round \d+: .*?\. ?/, "").replace(/^Next round, watch/, "Watch");
+      if (it.of) return [`<p class="ask" style="text-align:center;margin-top:10px">Round ${n} done. That counts.</p><div class="ring rest">${ringSvg(1)}<div class="big" id="bigv">${restLeft}<small>rest</small></div></div>
+      <div class="next"><span class="thumb">${Demo.svg(nx.id)}</span><span><span>Next, if you like</span><b>${esc(nx.n)}</b></span></div>`,
+      `<button class="go" id="s-next">One more round</button><button class="ghost" id="s-enough">That's enough for today</button>`];
       return [`<div class="ring rest">${ringSvg(1)}<div class="big" id="bigv">${restLeft}<small>rest</small></div></div>
-      <div class="next"><span class="thumb">${Demo.svg(nx.id)}</span><span><span>Next${ni.pair ? ", Set " + ni.pair : ""}${ni.sets > 1 ? ", round " + (n + 1) + " of " + ni.sets : ""}</span><b>${esc(nx.n)}</b></span></div>
+      <div class="next"><span class="thumb">${Demo.svg(nx.id)}</span><span><span>Next${ni.pair ? ", Set " + ni.pair : ""}${ni.of ? ", round " + (n + 1) : ni.sets > 1 ? ", round " + (n + 1) + " of " + ni.sets : ""}</span><b>${esc(nx.n)}</b></span></div>
       ${tip ? `<p class="tip" id="s-tip">${esc(tip)}</p>` : ""}`,
       `<div class="two"><button class="ghost" id="s-more">15 more seconds</button><button class="ghost" id="s-next">I'm ready</button></div>`];
     }
@@ -3784,7 +3812,7 @@ function renderSession(announce) {
 }
 function sessItems(p) {
   const items = [], cool = [], core = coreBlocks(p);
-  for (const b of p.blocks) for (const it of b.items) (b.key === "cool" && !core.includes(b) ? cool : items).push(Object.assign({ id: it.id, block: b.title, bk: core.includes(b) ? "" : b.key, target: it.target, unit: it.unit, side: it.side, sets: it.sets, rest: it.rest, done: [] }, it.pair ? { pair: it.pair, pos: it.pos } : {}));
+  for (const b of p.blocks) for (const it of b.items) (b.key === "cool" && !core.includes(b) ? cool : items).push(Object.assign({ id: it.id, block: b.title, bk: core.includes(b) ? "" : b.key, target: it.target, unit: it.unit, side: it.side, sets: it.sets, rest: it.rest, done: [] }, it.pair ? { pair: it.pair, pos: it.pos } : it.of ? { of: it.of, pos: it.pos } : {}));
   items.sort((a, b) => aside(b.bk) - aside(a.bk) || !!b.pair - !!a.pair);  
   return { items, cool };
 }
@@ -3793,11 +3821,38 @@ function startSession() {
   if (!S.current) {
     const { items, cool } = sessItems(S.plan);
     if (!items.length) { toast("Today's workout is empty"); return; }
-    S.current = { start: Date.now(), idx: 0, set: 0, phase: items[0].bk === "warm" ? "offer" : "ready", items, cool };
-  } else if (!["summary", "offer"].includes(S.current.phase)) S.current.phase = "ready";
+    S.current = { start: Date.now(), idx: 0, set: 0, phase: items[0].bk === "warm" ? "offer" : "ready", items, cool, ...(S.plan.quick ? { quick: 1 } : {}) };
+  } else if (S.current.phase === "rest" && S.current.goto && S.current.quick) Object.assign(S.current, S.current.goto, { goto: null, phase: "ready" });
+  else if (!["summary", "offer"].includes(S.current.phase)) S.current.phase = "ready";
   save(); lockScreen();
   $("#sess").hidden = false; document.body.style.overflow = "hidden";
   renderSession(true);
+}
+function nextInRound() {
+  const c = cur(), it = curItem(), first = c.idx - it.pos, left = k => { while (k < it.of && c.items[first + k].out) k++; return k; };
+  stopRun(); c.tip = "";
+  const k = left(it.pos + 1);
+  if (k < it.of) { c.idx = first + k; c.phase = "ready"; return renderSession(true); }
+  const a = left(0);
+  if (a < it.of && c.set + 1 < it.sets) { startRest(it.rest, false, { idx: first + a, set: c.set + 1 }); return say("Round " + (c.set + 1) + " done. That counts. Do one more if you feel like it.", true); }
+  roundEnough();
+}
+function roundEnough() { const c = cur(); stopRun(); c.goto = null; c.idx = c.items.length; c.phase = "summary"; say("Well done. That counts for today.", true); renderSession(); }
+function afterSet() {
+  const c = cur(), it = curItem(), ex = BY[it.id];
+  if (it.of) return nextInRound();
+  if (it.pair) {
+    const mate = c.items[c.idx + (it.pos ? -1 : 1)];
+    if (!it.pos && mate && mate.pair === it.pair && c.set < mate.sets) { c.idx++; c.phase = "ready"; c.tip = ""; renderSession(true); return; }
+    if (it.pos && mate && mate.pair === it.pair && c.set + 1 < it.sets) return startRest(it.rest, false, { idx: c.idx - 1, set: c.set + 1 });
+    if (c.idx + 1 < c.items.length) return startRest(Math.min(it.rest, 75), true);
+    c.idx = c.items.length; c.phase = "summary"; say("Workout complete. Well done!", true); return renderSession();
+  }
+  if (c.set + 1 < it.sets) { c.set++; startRest(it.rest, false); }
+  else if (c.idx + 1 < c.items.length) {
+    const quick = ex.t === "mobility" || ex.t === "balance";
+    if (quick) nextExercise(); else startRest(Math.min(it.rest, 60), true);
+  } else { c.idx = c.items.length; c.phase = "summary"; say("Workout complete. Well done!", true); renderSession(); }
 }
 function answerOffer(follow) {
   const c = cur(), cool = c.idx >= c.items.length;
@@ -3859,7 +3914,7 @@ function setSeg(seg, v) {
   const key = seg.dataset.seg, scope = seg.dataset.scope;
   if (key === "body") { S.settings.body = v; save(); return render(); }
   const val = isNaN(Number(v)) ? v : Number(v);
-  if (scope === "checkin") { S.checkin[key] = val; S.checkin.day = dk(); ensurePlan(true); }
+  if (scope === "checkin") { if (val === "off") S.pick = null; S.checkin[key] = val; S.checkin.day = dk(); ensurePlan(true); }
   else { S.settings[key] = val; if (key === "minutes") S.checkin.minutes = null; if (S.settings.setupDone) ensurePlan(true); }
   save(); render();
 }
@@ -3876,7 +3931,7 @@ document.addEventListener("click", e => {
   if (again) { setTimeout(() => { const y = $(".sheet") ? $(".sheet").scrollTop : 0; openCheckin(); $(".sheet").scrollTop = y; }, 0); }
   if (t.closest(".seg") && d.v !== undefined) return setSeg(t.closest(".seg"), d.v);
   if (d.m && t.closest("#map")) { selMuscle = d.m; $("#mapinfo").innerHTML = muscleLine(d.m, status()); return; }
-  if (d.fday) { S.checkin.energy = d.fday; S.checkin.day = dk(); S.checkin.sore = []; ensurePlan(true); save(); render(); return window.scrollTo(0, 0); }
+  if (d.fday) { if (d.fday === "off") S.pick = null; S.checkin.energy = d.fday; S.checkin.day = dk(); S.checkin.sore = []; ensurePlan(true); save(); render(); return window.scrollTo(0, 0); }
   if (d.want) return setWant(t);
   if (d.open) return openSheet(d.open);
   if (d.sore) { const s = S.checkin.sore, j = d.sore; S.checkin.sore = s.includes(j) ? s.filter(x => x !== j) : s.concat(j); ensurePlan(true); save(); return render(); }
@@ -3896,7 +3951,7 @@ document.addEventListener("click", e => {
     case "lib-f": case "lib-f2": libOpen = !libOpen; renderLibrary(); return window.scrollTo(0, 0);
     case "start": return startSession();
     case "shuffle": ensurePlan(true); return render();
-    case "newplan": S.plan = null; S.pick = null; ensurePlan(true); return render();
+    case "newplan": S.plan = null; S.pick = null; if (S.checkin.energy === "off") S.checkin.energy = "ok"; ensurePlan(true); return render();
     case "first-load": { const x = $("#first-text").value.trim(); return x ? restore(x) : toast("Paste the message first"); }
     case "st-test": say("Hello" + (S.settings.name ? " " + S.settings.name : "") + ". Stand tall, and push the floor away.", true); return;
     case "bk-copy": { const txt = backupText(); try { navigator.clipboard.writeText(txt).then(() => toast("Backup copied"), () => showBackup(txt)); } catch (er) { showBackup(txt); } return; }
@@ -3959,13 +4014,14 @@ $("#sess").addEventListener("click", e => {
     case "s-next": stopRun(); if (c.goto) return goRound(); if (c.nextEx) return nextExercise(); c.phase = "ready"; return renderSession();
     case "s-after-pain": return nextOrEnd();
     case "s-end": return ask("End the workout now? What you finished is kept.", "End workout", () => { stopRun(); c.phase = "summary"; renderSession(); }, "Keep going");
+    case "s-enough": return roundEnough();
     case "s-back": c.phase = "ready"; return renderSession();
     case "s-save": return commitSession();
     case "f-ok": return afterSet();
     case "f-hurt": { const d = it.done[it.done.length - 1]; if (d) d.pain = true; c.phase = "pain"; renderSession(); say("Stop this one. Pain is a signal. Let's move on.", true); return; }
   }
 });
-function nextOrEnd() { const c = cur(); if (c.idx + 1 < c.items.length) nextExercise(); else { stopRun(); c.idx = c.items.length; c.phase = "summary"; renderSession(); } }
+function nextOrEnd() { const c = cur(); if (curItem() && curItem().of) { curItem().out = 1; return nextInRound(); } if (c.idx + 1 < c.items.length) nextExercise(); else { stopRun(); c.idx = c.items.length; c.phase = "summary"; renderSession(); } }
 const list = (a, ok) => Array.isArray(a) ? [...new Set(a.filter(ok))].slice(0, 60) : null;
 function cleanSettings(j) {
   if (!j || typeof j !== "object") return null;

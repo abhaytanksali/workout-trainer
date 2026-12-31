@@ -223,7 +223,7 @@
   R.armsonly = { run(c) { c.bend({ trunk: -12 }); const d = c.G.anL.p.clone().sub(c.G.anR.p).dot(c.face), f = d > 0 ? "L" : "R"; const w = Math.max(0, Math.abs(d) - 1) * Math.min(1, .3 + c.k); c.move(c.face.clone().multiplyScalar(-w * .5)); c.foot(f, { d: c.face.clone().multiplyScalar(-w) }); c.foot(c.other(f)); for (const s of LR) c.swivel("sh" + s, "el" + s, "wr" + s, 45 * c.k * c.sg(s)); } };
   R.pikeflat = { env: "all", run(c) { const S = c.G.shM, tl = S.distanceTo(c.G.hipM), ll = c.P("hipL").distanceTo(c.P("knL")) + c.P("knL").distanceTo(c.P("anL")), a = c.G.anL.p.y, ph = Math.asin(clamp((S.y - a) / (tl + ll), -.6, .6)), ph2 = ph - 7 * D, H = S.clone().addScaledVector(UP, -Math.sin(ph2) * tl).addScaledVector(c.face, -Math.cos(ph2) * tl), u = c.line(), v = S.clone().sub(H).normalize(), ax = u.clone().cross(v); if (ax.length() > 1e-4) c.turn("root", ax.normalize(), ang(u, v)); c.pin("sh"); const run = Math.sqrt(Math.max(1, (ll * .998) ** 2 - (H.y - a) ** 2)); for (const s of LR) { const g = c.G["an" + s].p, z = H.clone().addScaledVector(c.face, -run).sub(g).dot(c.face); c.foot(s, { d: c.face.clone().multiplyScalar(z) }); } LR.forEach(s => { setW(c.J["sh" + s], c.G["sh" + s].q); c.upd(); c.hand(s); }); } };
   R.bicrow = { run(c) { for (const s of oneOr(c)) { flex(c, s, Math.max(30, c.w.flex || c.w["flex.work"] || 50)); elbow(c, s, 128); if (c.J["sc" + s]) { } } c.feet(); } };
-  R.rowtwist = { run(c) { const s = work(c); twist(c, 40, c.sg(s) * -1); const o = c.other(s); if (c.rests(o)) { c.pin("sh" + o); c.feet(); c.hand(o); } } };
+  R.rowtwist = { run(c) { const s = work(c); twist(c, 40, c.sg(s)); const o = c.other(s); if (c.rests(o)) c.hand(o); } };
   R.standup = { run(c) { c.bend({ trunk: 25, neck: 0 }); c.feet(); } };
   R.flyrow = { run(c) { for (const s of LR) { armTo(c, s, 34, null, { follow: 1 }); elbow(c, s, 95); } } };
   R.bicband = { run(c) { for (const s of oneOr(c)) { flex(c, s, 24); elbow(c, s, 132); } } };
@@ -333,7 +333,7 @@ const bump = (a, b, c, d) => f => { const s = (p, q, x) => { x = Math.max(0, Mat
 const down = { 2: { env: bump(-.01, .12, .3, .75), peak: .16, up: 1 } };
 const UPB = ["head", "shL", "shR", "elL", "elR", "wrL", "wrR", "hipL", "hipR"];
 root.TGCfg = {
-  "sit-to-stand": { fix: down }, "fast-sit-to-stand": { fix: down },
+  "sit-to-stand": { fix: down }, "sit-to-stand-reach": { fix: down }, "fast-sit-to-stand": { fix: down },
   "nordic-curl": { end: 1, best: "shM" }, "nordic-curl-assisted": { end: 1, best: "shM" }, "broad-jump": { once: 1, best: "hipM" }, "squat-jump": { once: 1, best: "hipM" }, "drop-squat": { best: "hipM" }, "hamstring-walkout": { best: "anM" },
   ...Object.fromEntries(["calf-raise", "fast-calf-raise", "calf-raise-hold", "sl-calf-raise", "eccentric-calf", "seated-calf"].map(k => [k, Object.assign({ best: "heel", close: ["knL", "knR", "anL", "anR", "toeL", "toeR", "heelL", "heelR"], gv: [84, 8] }, k === "seated-calf" ? { rests: "LR" } : {})])),
   "tib-raise": { best: "toe", close: ["knL", "knR", "anL", "anR", "toeL", "toeR", "heelL", "heelR"], gv: [84, 8], names: { calves: "Front of shins" } }, "heel-walk": { best: "an", names: { calves: "Front of shins" } },
